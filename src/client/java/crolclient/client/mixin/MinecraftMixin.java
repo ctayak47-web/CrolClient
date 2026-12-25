@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Replaces vanilla Title/Pause screens with CrolClient screens and lets clicks hit the FakePlayer clone. */
 @Mixin(Minecraft.class)
@@ -32,10 +33,10 @@ public abstract class MinecraftMixin {
 	}
 
 	@Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
-	private void crol$startAttack(CallbackInfo ci) {
+	private void crol$startAttack(CallbackInfoReturnable<Boolean> cir) {
 		try {
 			if (FakePlayerModule.onAttack()) {
-				ci.cancel();
+				cir.setReturnValue(false);
 			}
 		} catch (Throwable ignored) {
 		}

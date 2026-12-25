@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** CleanChat: glass backdrop behind vanilla chat lines + mention sound hook. */
 @Mixin(ChatComponent.class)
 public abstract class ChatComponentMixin {
-	@Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;IIIIZZ)V", at = @At("HEAD"))
+	@Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;IIIZZ)V", at = @At("HEAD"))
 	private void crol$renderBackdrop(GuiGraphics graphics, net.minecraft.client.gui.Font font, int mouseX, int mouseY, int tickCount, boolean focused, boolean something, CallbackInfo ci) {
 		CleanChatModule.renderBackdrop(graphics, (ChatComponent) (Object) this, focused);
 	}
