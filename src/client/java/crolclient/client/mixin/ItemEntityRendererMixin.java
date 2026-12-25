@@ -18,11 +18,17 @@ public abstract class ItemEntityRendererMixin {
 	private void crolclient$itemPhysics(ItemEntityRenderState state, PoseStack poseStack, SubmitNodeCollector collector, CameraRenderState cameraState, CallbackInfo ci) {
 		ItemPhysics ip = ItemPhysics.instance();
 		if (ip == null || !ip.enabled || poseStack == null || state == null) return;
-		float spinFactor = ip.spin.getFloat() / 100.0f;
+		// Lay items flat on the ground without infinite spinning.
+		// Apply only a gentle, bounded initial rotation while recently dropped (< 25 ticks),
+		// then settle calmly at a deterministic angle.
 		poseStack.translate(0.0f, 0.025f, 0.0f);
 		poseStack.mulPose(Axis.XP.rotationDegrees(90.0f));
-		if (spinFactor > 0.01f) {
-			poseStack.mulPose(Axis.ZP.rotationDegrees((state.ageInTicks * 6.0f * spinFactor) % 360.0f));
+		float settle = Math.min(1.0f, state.ageInTicks / 25.0f);
+		float yaw = (state.bobOffset * 57.2957795f) % 360.0f;
+		if (settle < 1.0f) {
+			float spinFactor = ip.spin.getFloat() / 100.0f;
+			yaw += (1.0f - settle) * (1.0f - settle) * 180.0f * spinFactor;
 		}
+		poseStack.mulPose(Axis.ZP.rotationDegrees(yaw));
 	}
 }

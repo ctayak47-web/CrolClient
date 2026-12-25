@@ -12,6 +12,10 @@ import crolclient.client.render.CrolDraw;
 import crolclient.client.render.font.MsdfText;
 import crolclient.client.render.sdf.SdfRenderer;
 import crolclient.client.modules.hud.Crosshair;
+import crolclient.client.modules.utility.FastSwap;
+import crolclient.client.modules.utility.AutoGG;
+import crolclient.client.modules.render.ProjectileWarning;
+import crolclient.client.modules.render.HitColor;
 import crolclient.client.modules.render.DamageNumbers;
 import crolclient.client.waypoints.WaypointManager;
 import crolclient.client.theme.ThemeManager;
@@ -95,6 +99,8 @@ public final class HudManager {
 
 		// Color grading overlay (world visual tint + vignette)
 		ColorGrading.renderOverlay(graphics, sw, sh);
+		HitColor.renderOverlay(graphics, sw, sh);
+		ProjectileWarning.renderHud(graphics, sw, sh);
 
 		// Sky Lyrics upper-arc overlay
 		SkyLyricsModule.renderOverlay(graphics, sw, sh);
@@ -109,6 +115,8 @@ public final class HudManager {
 
 		// Draggable command touch buttons
 		CommandBind.renderTouchButtons(graphics, sw, sh);
+		FastSwap.renderTouchButton(graphics, sw, sh);
+		AutoGG.renderTouchButton(graphics, sw, sh);
 	}
 
 	public static void renderEditorOverlay(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -165,7 +173,7 @@ public final class HudManager {
 				mc.setScreen(new ClickGuiScreen());
 				return true;
 			}
-			if (CommandBind.handleTouchClick(mx, my, sw, sh)) {
+			if (FastSwap.handleTouchClick(mx, my, sw, sh) || AutoGG.handleTouchClick(mx, my, sw, sh) || CommandBind.handleTouchClick(mx, my, sw, sh)) {
 				return true;
 			}
 		}

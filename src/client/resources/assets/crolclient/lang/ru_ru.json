@@ -2,5 +2,6 @@
   "key.crolclient.open_gui": "Открыть меню CrolClient",
   "key.crolclient.zoom": "Приближение (Zoom)",
   "key.crolclient.hud_editor": "Редактор HUD",
-  "category.crolclient.main": "CrolClient"
+  "category.crolclient.main": "CrolClient",
+  "key.crolclient.open_music": "Открыть плеер CrolMusic"
 }

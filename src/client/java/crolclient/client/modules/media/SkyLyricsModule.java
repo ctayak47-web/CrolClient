@@ -34,7 +34,7 @@ public class SkyLyricsModule extends Module {
 	/**
 	 * Returns normalized progress [0..1] across the current lyric line duration.
 	 */
-	private static float lineProgress() {
+	public static float lineProgress() {
 		List<LyricsManager.LyricLine> lines = LyricsManager.lines();
 		if (lines.isEmpty()) return 0.5f;
 		long pos = LyricsManager.positionMs();
@@ -52,6 +52,7 @@ public class SkyLyricsModule extends Module {
 
 	public static void renderOverlay(GuiGraphics g, int sw, int sh) {
 		if (INSTANCE == null || !INSTANCE.enabled) return;
+		if (!"HUD".equals(INSTANCE.mode.get())) return;
 		String line = LyricsManager.currentLine();
 		if (line.isEmpty()) return;
 		String next = LyricsManager.nextLine();

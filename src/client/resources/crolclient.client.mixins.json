@@ -20,7 +20,8 @@
 		"AbstractSliderButtonMixin",
 		"CheckboxMixin",
 		"ScreenMixin",
-		"TooltipRenderUtilMixin"
+		"TooltipRenderUtilMixin",
+		"AbstractClientPlayerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 0

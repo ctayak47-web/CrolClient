@@ -71,7 +71,7 @@ public class ClickGuiScreen extends Screen {
 	private float panelX() { return (this.width - panelW()) * 0.5f; }
 	private float panelY() { return (this.height - panelH()) * 0.5f; }
 	private float panelW() { return Math.min(620f, this.width - 20f); }
-	private float panelH() { return Math.min(340f, this.height - 20f); }
+	private float panelH() { return Math.min(312f, this.height - 18f); }
 
 	@Override
 	public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
@@ -273,6 +273,24 @@ public class ClickGuiScreen extends Screen {
 
 		CrolDraw.button(g, x + (bw + 6f) * 3f, y, bw, 24f, 8f, ThemeManager.uiSounds(), 0f, openAnim);
 		MsdfText.drawCentered(g, "Sounds: " + (ThemeManager.uiSounds() ? "ON" : "OFF"), x + bw * 3.5f + 18f, y + 8f, 7.6f, ThemeManager.textPrimary());
+		y += 34f;
+
+		// Interactive Custom Theme Color Palette (click any swatch to set custom accent!)
+		MsdfText.drawBold(g, "Custom Accent Palette", x, y, 8.6f, ThemeManager.textPrimary());
+		y += 14f;
+		int[] swatches = {
+			0x19E06B, 0x00F5A0, 0x2DD4BF, 0x38BDF8, 0x60A5FA, 0x818CF8, 0xA78BFA, 0xE879F9,
+			0xF472B6, 0xFB7185, 0xF87171, 0xFB923C, 0xFACC15, 0xA3E635, 0x4ADE80, 0x94A3B8
+		};
+		float swSize = Math.min(26f, (w - 15 * 4f) / 16f);
+		for (int i = 0; i < swatches.length; i++) {
+			float sx = x + i * (swSize + 4f);
+			boolean sel = ThemeManager.preset() == ThemeManager.Preset.CUSTOM && ThemeManager.accentEndRgb() == swatches[i];
+			SdfRenderer.rect(g, sx, y, swSize, 20f, 6f, CrolDraw.withAlpha(swatches[i], 0.94f));
+			if (sel) {
+				SdfRenderer.outline(g, sx - 1.5f, y - 1.5f, swSize + 3f, 23f, 7f, 0xFFFFFFFF);
+			}
+		}
 	}
 
 	private void drawThemeSlider(GuiGraphics g, float x, float y, float w, String label, float val, float min, float max, String txt) {
@@ -537,6 +555,27 @@ public class ClickGuiScreen extends Screen {
 				ThemeManager.setUiSounds(!ThemeManager.uiSounds());
 				ConfigManager.markDirty();
 				return true;
+			}
+		}
+		// Interactive Custom Accent Palette clicks
+		float palY = y + 34f + 14f;
+		if (my >= palY && my <= palY + 22f) {
+			int[] swatches = {
+				0x19E06B, 0x00F5A0, 0x2DD4BF, 0x38BDF8, 0x60A5FA, 0x818CF8, 0xA78BFA, 0xE879F9,
+				0xF472B6, 0xFB7185, 0xF87171, 0xFB923C, 0xFACC15, 0xA3E635, 0x4ADE80, 0x94A3B8
+			};
+			float swSize = Math.min(26f, (w - 15 * 4f) / 16f);
+			for (int i = 0; i < swatches.length; i++) {
+				float sx = x + i * (swSize + 4f);
+				if (mx >= sx && mx <= sx + swSize) {
+					int endRgb = swatches[i];
+					int startRgb = CrolDraw.lerpColor(0xFF000000 | endRgb, 0xFF050A08, 0.45f) & 0xFFFFFF;
+					ThemeManager.setAccentStartRgb(startRgb);
+					ThemeManager.setAccentEndRgb(endRgb);
+					SoundManager.play(SoundManager.SWITCH_RIGHT);
+					ConfigManager.markDirty();
+					return true;
+				}
 			}
 		}
 		return false;

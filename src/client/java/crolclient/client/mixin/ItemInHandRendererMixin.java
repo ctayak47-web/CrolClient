@@ -57,46 +57,69 @@ public abstract class ItemInHandRendererMixin {
 		}
 
 		SwingAnimations sw = SwingAnimations.instance();
-		float p = Math.min(1.0f, Math.max(0.0f, CROL_SWING[hand.ordinal()] * (sw != null ? sw.speed.getFloat() : 1.0f)));
-		if (sw != null && sw.enabled && p > 0.001f && mainHand) {
-			float k = sw.power.getFloat();
-			float wave = Mth.sin(p * (float) Math.PI) * k;
-			switch (sw.style.get()) {
-				case "Slide" -> {
-					poseStack.translate(side * 0.04f * wave, -0.18f * wave, 0.06f * wave);
-					poseStack.mulPose(Axis.XP.rotationDegrees(-28.0f * wave));
-					poseStack.mulPose(Axis.ZP.rotationDegrees(side * 10.0f * wave));
-				}
-				case "Punch" -> {
-					float thrust = Mth.sin(Mth.sqrt(p) * (float) Math.PI) * k;
-					poseStack.translate(side * -0.06f * thrust, 0.04f * thrust, -0.32f * thrust);
-					poseStack.mulPose(Axis.XP.rotationDegrees(-14.0f * thrust));
-				}
-				case "Chop" -> {
-					poseStack.translate(0.0f, 0.06f * wave, -0.08f * wave);
-					poseStack.mulPose(Axis.XP.rotationDegrees(-80.0f * wave));
-				}
-				case "Stab" -> {
-					float thrust = Mth.sin(Mth.sqrt(p) * (float) Math.PI) * k;
-					poseStack.translate(side * -0.03f * thrust, 0.02f * thrust, -0.48f * thrust);
-					poseStack.mulPose(Axis.YP.rotationDegrees(side * -12.0f * thrust));
-				}
-				case "Swipe" -> {
-					poseStack.translate(side * -0.16f * wave, 0.02f * wave, -0.06f * wave);
-					poseStack.mulPose(Axis.YP.rotationDegrees(side * -70.0f * wave));
-					poseStack.mulPose(Axis.ZP.rotationDegrees(side * 22.0f * wave));
-				}
-				case "Spin" -> {
-					float eased = 1.0f - (1.0f - p) * (1.0f - p);
-					poseStack.mulPose(Axis.YP.rotationDegrees(side * 360.0f * eased));
-					poseStack.translate(0.0f, 0.05f * wave, 0.0f);
-				}
-				case "Wave" -> {
-					poseStack.translate(0.0f, 0.05f * wave, 0.0f);
-					poseStack.mulPose(Axis.ZP.rotationDegrees(side * 32.0f * Mth.sin(p * (float) (Math.PI * 2.0)) * k));
-				}
-				default -> {}
+		if (sw == null || !sw.enabled || !mainHand) return;
+
+		String style = sw.style.get();
+		if ("Custom".equals(style)) {
+			float raw = sw.effectiveSwing(CROL_SWING[hand.ordinal()]);
+			float anim = sw.curvedProgress(raw);
+			float pwrMul = sw.multiplyByPower.isEnabled() ? (sw.power.getFloat() / 10.0f) : 1.0f;
+			float sr = Mth.sin(anim * (float) Math.PI);
+
+			float tx = (sw.translateX.getFloat() - 0.56f) * side + sw.animTranslateX.getFloat() * sr * pwrMul * side;
+			float ty = (sw.translateY.getFloat() + 0.52f) + sw.animTranslateY.getFloat() * sr * pwrMul;
+			float tz = (sw.translateZ.getFloat() + 0.72f) + sw.animTranslateZ.getFloat() * sr * pwrMul;
+			poseStack.translate(tx, ty, tz);
+			poseStack.scale(sw.scaleX.getFloat(), sw.scaleY.getFloat(), sw.scaleZ.getFloat());
+
+			float rx = sw.rotateX.getFloat() + sw.animRotateX.getFloat() * sr * pwrMul;
+			float ry = (sw.rotateY.getFloat() + sw.animRotateY.getFloat() * sr * pwrMul) * side;
+			float rz = (sw.rotateZ.getFloat() + sw.animRotateZ.getFloat() * sr * pwrMul) * side;
+			if (rx != 0.0f) poseStack.mulPose(Axis.XP.rotationDegrees(rx));
+			if (ry != 0.0f) poseStack.mulPose(Axis.YP.rotationDegrees(ry));
+			if (rz != 0.0f) poseStack.mulPose(Axis.ZP.rotationDegrees(rz));
+			return;
+		}
+
+		float p = Math.min(1.0f, Math.max(0.0f, CROL_SWING[hand.ordinal()] * sw.speed.getFloat()));
+		if (p <= 0.001f) return;
+		float k = sw.power.getFloat() / 5.0f;
+		float wave = Mth.sin(p * (float) Math.PI) * k;
+		switch (style) {
+			case "Slide" -> {
+				poseStack.translate(side * 0.04f * wave, -0.18f * wave, 0.06f * wave);
+				poseStack.mulPose(Axis.XP.rotationDegrees(-28.0f * wave));
+				poseStack.mulPose(Axis.ZP.rotationDegrees(side * 10.0f * wave));
 			}
+			case "Punch" -> {
+				float thrust = Mth.sin(Mth.sqrt(p) * (float) Math.PI) * k;
+				poseStack.translate(side * -0.06f * thrust, 0.04f * thrust, -0.32f * thrust);
+				poseStack.mulPose(Axis.XP.rotationDegrees(-14.0f * thrust));
+			}
+			case "Chop" -> {
+				poseStack.translate(0.0f, 0.06f * wave, -0.08f * wave);
+				poseStack.mulPose(Axis.XP.rotationDegrees(-80.0f * wave));
+			}
+			case "Stab" -> {
+				float thrust = Mth.sin(Mth.sqrt(p) * (float) Math.PI) * k;
+				poseStack.translate(side * -0.03f * thrust, 0.02f * thrust, -0.48f * thrust);
+				poseStack.mulPose(Axis.YP.rotationDegrees(side * -12.0f * thrust));
+			}
+			case "Swipe" -> {
+				poseStack.translate(side * -0.16f * wave, 0.02f * wave, -0.06f * wave);
+				poseStack.mulPose(Axis.YP.rotationDegrees(side * -70.0f * wave));
+				poseStack.mulPose(Axis.ZP.rotationDegrees(side * 22.0f * wave));
+			}
+			case "Spin" -> {
+				float eased = 1.0f - (1.0f - p) * (1.0f - p);
+				poseStack.mulPose(Axis.YP.rotationDegrees(side * 360.0f * eased));
+				poseStack.translate(0.0f, 0.05f * wave, 0.0f);
+			}
+			case "Wave" -> {
+				poseStack.translate(0.0f, 0.05f * wave, 0.0f);
+				poseStack.mulPose(Axis.ZP.rotationDegrees(side * 32.0f * Mth.sin(p * (float) (Math.PI * 2.0)) * k));
+			}
+			default -> {}
 		}
 	}
 

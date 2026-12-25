@@ -1,67 +1,70 @@
 package crolclient.client.theme;
 
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.resources.Identifier;
-
+import com.mojang.blaze3d.platform.NativeImage;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 
 /**
- * Manages the 24 bundled 64x64 Minecraft skins in CrolClient's catalog,
- * persistence, category filtering, and crisp multi-part UV preview rendering.
+ * Manages real downloaded Minecraft skins stored in config/crolclient/skins/,
+ * persists the active selection to config/crolclient/skin.txt, and supplies
+ * activeTexture() to AbstractClientPlayerMixin so Apply Skin works in-game.
  */
 public final class SkinCatalogManager {
-	public record SkinEntry(int id, String name, String style, Identifier texture) {}
+	public record SkinEntry(String id, String name, Identifier texture) {}
 
-	public static final String[] STYLES = {"All", "Hoodie", "Visor", "Mask", "Hood", "Crown"};
+	private static final Path SKINS_DIR = FabricLoader.getInstance().getConfigDir().resolve("crolclient/skins");
+	private static final Path SAVE_PATH = FabricLoader.getInstance().getConfigDir().resolve("crolclient/skin.txt");
 
-	private static final String[][] META = {
-		{"Emerald Hacker", "Hoodie"},
-		{"Shadow Ninja", "Mask"},
-		{"Cyber Neon", "Visor"},
-		{"Obsidian Mage", "Hood"},
-		{"Arctic Ghost", "Hoodie"},
-		{"Blood Moon", "Mask"},
-		{"Golden King", "Crown"},
-		{"Forest Druid", "Hood"},
-		{"Void Walker", "Visor"},
-		{"Mint Reaper", "Mask"},
-		{"Crimson Rogue", "Hoodie"},
-		{"Solar Knight", "Crown"},
-		{"Frost Byte", "Visor"},
-		{"Toxic Slime", "Hoodie"},
-		{"Galaxy Pulse", "Visor"},
-		{"Sunset Samurai", "Mask"},
-		{"Moss Golem", "Hood"},
-		{"Monochrome", "Hoodie"},
-		{"Amber Fox", "Crown"},
-		{"Abyss Diver", "Visor"},
-		{"Plum Phantom", "Mask"},
-		{"Olive SpecOps", "Hoodie"},
-		{"Diamond Core", "Crown"},
-		{"Matrix Ghost", "Visor"}
-	};
-
-	private static final List<SkinEntry> ALL = new ArrayList<>();
-	private static final Path SAVE_PATH = FabricLoader.getInstance().getConfigDir()
-		.resolve("crolclient").resolve("skin.txt");
-
-	private static int selectedId = -1; // -1 = vanilla default
-	private static boolean loaded = false;
-
-	static {
-		for (int i = 0; i < META.length; i++) {
-			Identifier tex = Identifier.fromNamespaceAndPath("crolclient", "textures/skins/skin_" + i + ".png");
-			ALL.add(new SkinEntry(i, META[i][0], META[i][1], tex));
-		}
-	}
+	private static final List<SkinEntry> LIBRARY = new ArrayList<>();
+	private static volatile Identifier activeTexture;
+	private static volatile String activeName = "";
+	private static boolean loaded;
 
 	private SkinCatalogManager() {
+	}
+
+	public static synchronized void reloadLibrary() {
+		LIBRARY.clear();
+		try {
+			Files.createDirectories(SKINS_DIR);
+			Minecraft mc = Minecraft.getInstance();
+			try (Stream<Path> s = Files.list(SKINS_DIR)) {
+				s.filter(Files::isRegularFile)
+					.filter(p -> p.getFileName().toString().toLowerCase().endsWith(".png"))
+					.sorted()
+					.forEach(p -> {
+						String fname = p.getFileName().toString();
+						String base = fname.substring(0, fname.length() - 4);
+						String safe = base.toLowerCase().replaceAll("[^a-z0-9_]+", "_");
+						Identifier id = Identifier.fromNamespaceAndPath("crolclient", "saved_skin_" + safe);
+						if (mc != null) {
+							mc.execute(() -> {
+								try {
+									byte[] bytes = Files.readAllBytes(p);
+									NativeImage img = NativeImage.read(new ByteArrayInputStream(bytes));
+									DynamicTexture tex = new DynamicTexture(() -> "crol_saved_skin_" + safe, img);
+									mc.getTextureManager().register(id, tex);
+								} catch (Throwable ignored) {
+								}
+							});
+						}
+						LIBRARY.add(new SkinEntry(safe, base, id));
+					});
+			}
+		} catch (Throwable ignored) {
+		}
+		ensureLoaded();
 	}
 
 	private static void ensureLoaded() {
@@ -69,55 +72,73 @@ public final class SkinCatalogManager {
 		loaded = true;
 		try {
 			if (Files.exists(SAVE_PATH)) {
-				int id = Integer.parseInt(Files.readString(SAVE_PATH, StandardCharsets.UTF_8).trim());
-				if (id >= -1 && id < ALL.size()) {
-					selectedId = id;
+				String raw = Files.readString(SAVE_PATH, StandardCharsets.UTF_8).trim();
+				if (raw.startsWith("custom:")) {
+					String name = raw.substring("custom:".length()).trim();
+					String safe = name.toLowerCase().replaceAll("[^a-z0-9_]+", "_");
+					Path p = SKINS_DIR.resolve(safe + ".png");
+					if (!Files.exists(p)) p = SKINS_DIR.resolve(name + ".png");
+					if (Files.exists(p)) {
+						byte[] bytes = Files.readAllBytes(p);
+						Minecraft mc = Minecraft.getInstance();
+						Identifier id = Identifier.fromNamespaceAndPath("crolclient", "saved_skin_" + safe);
+						if (mc != null) {
+							mc.execute(() -> {
+								try {
+									NativeImage img = NativeImage.read(new ByteArrayInputStream(bytes));
+									DynamicTexture tex = new DynamicTexture(() -> "crol_saved_skin_" + safe, img);
+									mc.getTextureManager().register(id, tex);
+								} catch (Throwable ignored) {
+								}
+							});
+						}
+						activeName = name;
+						activeTexture = id;
+					}
 				}
 			}
-		} catch (Exception ignored) {
-			selectedId = -1;
+		} catch (Throwable ignored) {
 		}
 	}
 
 	public static List<SkinEntry> all() {
-		return ALL;
+		return LIBRARY;
 	}
 
-	public static List<SkinEntry> filter(String style) {
-		if (style == null || style.equalsIgnoreCase("All")) return ALL;
-		List<SkinEntry> out = new ArrayList<>();
-		for (SkinEntry e : ALL) {
-			if (e.style.equalsIgnoreCase(style)) out.add(e);
-		}
-		return out;
-	}
-
-	public static int selectedId() {
+	public static Identifier activeTexture() {
 		ensureLoaded();
-		return selectedId;
+		return activeTexture;
 	}
 
-	public static SkinEntry selected() {
+	public static String activeName() {
 		ensureLoaded();
-		if (selectedId < 0 || selectedId >= ALL.size()) return null;
-		return ALL.get(selectedId);
+		return activeName;
 	}
 
-	public static void select(int id) {
-		ensureLoaded();
-		selectedId = (id >= 0 && id < ALL.size()) ? id : -1;
+	public static void selectCustom(String name, Identifier texture) {
+		loaded = true;
+		activeName = (name == null || name.isBlank()) ? "Custom" : name.trim();
+		activeTexture = texture;
 		try {
 			Files.createDirectories(SAVE_PATH.getParent());
-			Files.writeString(SAVE_PATH, Integer.toString(selectedId), StandardCharsets.UTF_8);
-		} catch (Exception ignored) {
+			Files.writeString(SAVE_PATH, "custom:" + activeName, StandardCharsets.UTF_8);
+		} catch (Throwable ignored) {
 		}
 	}
 
-	/**
-	 * Draws a crisp scaled Minecraft character preview directly from the 64x64 skin UV atlas.
-	 * Uses exact standard Java Edition skin coordinates for head, hat layer, torso, arms, and legs.
-	 */
+	public static void clear() {
+		loaded = true;
+		activeName = "";
+		activeTexture = null;
+		try {
+			Files.createDirectories(SAVE_PATH.getParent());
+			Files.writeString(SAVE_PATH, "default", StandardCharsets.UTF_8);
+		} catch (Throwable ignored) {
+		}
+	}
+
 	public static void drawFullBodyPreview(GuiGraphics g, Identifier tex, int cx, int topY, int scale, boolean back) {
+		if (tex == null) return;
 		int s = Math.max(2, scale);
 		int headW = 8 * s;
 		int torsoW = 8 * s;
@@ -132,38 +153,28 @@ public final class SkinCatalogManager {
 		int torsoY = headY + headW;
 		int legY = torsoY + torsoH;
 
-		// Head (front: 8,8; back: 24,8) + hat overlay (+32 on X)
 		int hu = back ? 24 : 8;
 		g.blit(RenderPipelines.GUI_TEXTURED, tex, headX, headY, hu, 8f, headW, headW, 8, 8, 64, 64);
 		g.blit(RenderPipelines.GUI_TEXTURED, tex, headX - s / 2, headY - s / 2, hu + 32, 8f, headW + s, headW + s, 8, 8, 64, 64);
 
-		// Torso (front: 20,20; back: 32,20)
 		int tu = back ? 32 : 20;
 		g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX, torsoY, tu, 20f, torsoW, torsoH, 8, 12, 64, 64);
 
-		// Arms
 		if (!back) {
 			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX - armW, torsoY, 44f, 20f, armW, torsoH, 4, 12, 64, 64);
 			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX + torsoW, torsoY, 36f, 52f, armW, torsoH, 4, 12, 64, 64);
-		} else {
-			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX - armW, torsoY, 44f, 52f, armW, torsoH, 4, 12, 64, 64);
-			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX + torsoW, torsoY, 52f, 20f, armW, torsoH, 4, 12, 64, 64);
-		}
-
-		// Legs
-		if (!back) {
 			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX, legY, 4f, 20f, legW, legH, 4, 12, 64, 64);
 			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX + legW, legY, 20f, 52f, legW, legH, 4, 12, 64, 64);
 		} else {
+			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX - armW, torsoY, 44f, 52f, armW, torsoH, 4, 12, 64, 64);
+			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX + torsoW, torsoY, 52f, 20f, armW, torsoH, 4, 12, 64, 64);
 			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX, legY, 28f, 52f, legW, legH, 4, 12, 64, 64);
 			g.blit(RenderPipelines.GUI_TEXTURED, tex, torsoX + legW, legY, 12f, 20f, legW, legH, 4, 12, 64, 64);
 		}
 	}
 
-	/**
-	 * Draws a compact card thumbnail (head + hat overlay).
-	 */
 	public static void drawHeadPreview(GuiGraphics g, Identifier tex, int x, int y, int size) {
+		if (tex == null) return;
 		g.blit(RenderPipelines.GUI_TEXTURED, tex, x, y, 8f, 8f, size, size, 8, 8, 64, 64);
 		g.blit(RenderPipelines.GUI_TEXTURED, tex, x - 1, y - 1, 40f, 8f, size + 2, size + 2, 8, 8, 64, 64);
 	}

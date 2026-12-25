@@ -32,6 +32,10 @@ public final class ModuleManager {
 		register(new TargetHud());
 		register(new CleanChat());
 		register(new Crosshair());
+		register(new PotionsHud());
+		register(new CoordsHud());
+		register(new ArrayListHud());
+		register(new DurabilityAlert());
 
 		// RENDER (16)
 		register(new JumpCircle());
@@ -50,6 +54,12 @@ public final class ModuleManager {
 		register(new HitBubbles());
 		register(new DamageNumbers());
 		register(new Breadcrumbs());
+		register(new Footprints());
+		register(new HitboxVisualizer());
+		register(new ProjectileWarning());
+		register(new HitColor());
+		register(new LandingImpact());
+		register(new SpeedLines());
 
 		// WORLD (6)
 		register(new ColorGrading());
@@ -59,6 +69,9 @@ public final class ModuleManager {
 		register(new ItemPhysics());
 		register(new BlockOutline());
 		register(new Snowfall());
+		register(new Fireflies());
+		register(new Aurora());
+		register(new ShootingStars());
 
 		// COSMETICS (5)
 		register(new ChinaHat());
@@ -66,6 +79,9 @@ public final class ModuleManager {
 		register(new Aura());
 		register(new BackSword());
 		register(new ItemSkins());
+		register(new Halo());
+		register(new Cape3D());
+		register(new Orbitals());
 
 		// UTILITY (6)
 		register(new CommandBind());
@@ -74,10 +90,13 @@ public final class ModuleManager {
 		register(new LockSlot());
 		register(new NoOverlay());
 		register(new StreamerHide());
+		register(new FastSwap());
+		register(new AutoGG());
 
 		// MEDIA (2)
 		register(new MediaPlayerModule());
 		register(new SkyLyricsModule());
+		register(new Playlist());
 	}
 
 	private static void register(Module module) {

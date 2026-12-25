@@ -26,7 +26,7 @@ public final class CrolDraw {
 	public static void glassPanel(GuiGraphics g, float x, float y, float w, float h, float radius, float alphaMul) {
 		float shadowStr = ThemeManager.shadowGlow() * alphaMul;
 		if (shadowStr > 0.01f && ThemeManager.qualityMode() != ThemeManager.QualityMode.LITE) {
-			SdfRenderer.shadow(g, x, y + 1f, w, h, radius, withAlpha(0x000000, 0.36f * shadowStr));
+			SdfRenderer.shadow(g, x, y + 1f, w, h, radius, withAlpha(0x000000, 0.34f * shadowStr));
 		}
 
 		ThemeManager.GlassStyle style = ThemeManager.glassStyle();
@@ -59,13 +59,19 @@ public final class CrolDraw {
 		}
 	}
 
+	/**
+	 * Lightweight SDF card (no per-card Kawase blur/shadow!) so ClickGUI runs smoothly at 60+ FPS on Android MobileGlues.
+	 */
 	public static void card(GuiGraphics g, float x, float y, float w, float h, float radius, boolean active, float hoverAnim, float alphaMul) {
-		glassPanel(g, x, y, w, h, radius, alphaMul);
-		if (active || hoverAnim > 0.01f) {
-			float glow = Math.max(active ? 0.16f : 0f, hoverAnim * 0.14f) * alphaMul;
-			SdfRenderer.rect(g, x, y, w, h, radius, withAlpha(ThemeManager.accentHoverRgb(), glow));
-			SdfRenderer.outline(g, x, y, w, h, radius, withAlpha(ThemeManager.accentStartRgb(), (active ? 0.45f : 0.25f) * alphaMul));
-		}
+		int baseRgb = ThemeManager.glassRgb();
+		float opacity = Math.min(0.88f, ThemeManager.glassOpacity() + 0.22f) * alphaMul;
+		int fill = active
+			? lerpColor(baseRgb, ThemeManager.accentStartRgb(), 0.16f)
+			: (hoverAnim > 0.01f ? lerpColor(baseRgb, ThemeManager.accentHoverRgb(), 0.10f * hoverAnim) : baseRgb);
+		SdfRenderer.rect(g, x, y, w, h, radius, withAlpha(fill, opacity));
+		int borderCol = (active || hoverAnim > 0.01f) ? ThemeManager.accentStartRgb() : 0xFFFFFF;
+		float borderA = (active ? 0.50f : (0.12f + hoverAnim * 0.22f)) * alphaMul;
+		SdfRenderer.outline(g, x, y, w, h, radius, withAlpha(borderCol, borderA));
 	}
 
 	public static void toggle(GuiGraphics g, float x, float y, float w, float h, float anim, float alphaMul) {
@@ -75,22 +81,24 @@ public final class CrolDraw {
 		SdfRenderer.rect(g, x, y, w, h, r, lerpColor(trackOff, trackOn, anim));
 		SdfRenderer.outline(g, x, y, w, h, r, withAlpha(0xFFFFFF, 0.14f * alphaMul));
 
-		float pad = 2.5f;
+		float pad = 2.0f;
 		float knobSize = h - pad * 2f;
 		float knobX = x + pad + (w - knobSize - pad * 2f) * anim;
 		SdfRenderer.rect(g, knobX, y + pad, knobSize, knobSize, knobSize * 0.5f, withAlpha(0xF2F5F3, alphaMul));
 	}
 
+	/**
+	 * Lightweight SDF button (no per-button Kawase blur) for zero-lag tabs and grids.
+	 */
 	public static void button(GuiGraphics g, float x, float y, float w, float h, float radius, boolean primary, float hoverAnim, float alphaMul) {
 		if (primary) {
 			int col = lerpColor(ThemeManager.accentStartRgb(), ThemeManager.accentHoverRgb(), hoverAnim);
 			SdfRenderer.rect(g, x, y, w, h, radius, withAlpha(col, 0.88f * alphaMul));
 			SdfRenderer.outline(g, x, y, w, h, radius, withAlpha(0xFFFFFF, (0.16f + hoverAnim * 0.12f) * alphaMul));
 		} else {
-			glassPanel(g, x, y, w, h, radius, alphaMul);
-			if (hoverAnim > 0.01f) {
-				SdfRenderer.rect(g, x, y, w, h, radius, withAlpha(ThemeManager.accentHoverRgb(), 0.22f * hoverAnim * alphaMul));
-			}
+			int base = lerpColor(ThemeManager.glassRgb(), ThemeManager.accentHoverRgb(), 0.14f * hoverAnim);
+			SdfRenderer.rect(g, x, y, w, h, radius, withAlpha(base, Math.min(0.86f, ThemeManager.glassOpacity() + 0.24f) * alphaMul));
+			SdfRenderer.outline(g, x, y, w, h, radius, withAlpha(0xFFFFFF, (0.13f + hoverAnim * 0.18f) * alphaMul));
 		}
 	}
 

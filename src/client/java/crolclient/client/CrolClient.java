@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import crolclient.CrolClientMod;
 import crolclient.client.config.ConfigManager;
 import crolclient.client.gui.ClickGuiScreen;
+import crolclient.client.gui.CrolMusicScreen;
 import crolclient.client.gui.HudEditorScreen;
 import crolclient.client.hud.HudManager;
 import crolclient.client.media.LocalAudioPlayer;
@@ -21,6 +22,7 @@ import net.minecraft.client.KeyMapping;
 public class CrolClient implements ClientModInitializer {
 	private static KeyMapping openGuiKey;
 	private static KeyMapping hudEditorKey;
+	private static KeyMapping openMusicKey;
 
 	@Override
 	public void onInitializeClient() {
@@ -44,6 +46,11 @@ public class CrolClient implements ClientModInitializer {
 			InputConstants.UNKNOWN.getValue(),
 			cat
 		));
+		openMusicKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+			"key.crolclient.open_music",
+			InputConstants.KEY_M,
+			cat
+		));
 
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			if (mc == null) return;
@@ -55,6 +62,11 @@ public class CrolClient implements ClientModInitializer {
 			while (hudEditorKey.consumeClick()) {
 				if (mc.screen == null) {
 					mc.setScreen(new HudEditorScreen(null));
+				}
+			}
+			while (openMusicKey.consumeClick()) {
+				if (mc.screen == null) {
+					mc.setScreen(new CrolMusicScreen(null));
 				}
 			}
 			ModuleManager.tickAll();
