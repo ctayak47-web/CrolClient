@@ -2,13 +2,13 @@ package crolclient.client.render.sdf;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import crolclient.client.render.GuiBlur;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.state.GuiElementRenderState;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2f;
-import crolclient.client.render.GuiBlur;
 
 public record SdfRectRenderState(
 	Matrix3x2f pose,
@@ -71,7 +71,11 @@ public record SdfRectRenderState(
 
 	@Override
 	public TextureSetup textureSetup() {
-		return kind == GLASS ? GuiBlur.setup() : TextureSetup.noTexture();
+		if (kind == GLASS) {
+			TextureSetup setup = GuiBlur.setup();
+			return setup != null ? setup : TextureSetup.noTexture();
+		}
+		return TextureSetup.noTexture();
 	}
 
 	private void vertex(VertexConsumer consumer, float px, float py, float u, float v) {

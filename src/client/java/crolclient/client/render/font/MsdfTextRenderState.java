@@ -4,6 +4,9 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import crolclient.client.render.sdf.SdfPipelines;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
@@ -11,7 +14,6 @@ import net.minecraft.client.gui.render.state.GuiElementRenderState;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3x2f;
-import crolclient.client.render.sdf.SdfPipelines;
 
 public record MsdfTextRenderState(
 	Matrix3x2f pose,
@@ -24,8 +26,7 @@ public record MsdfTextRenderState(
 	@Nullable ScreenRectangle scissorArea,
 	@Nullable ScreenRectangle bounds
 ) implements GuiElementRenderState {
-	private static Object cachedView;
-	private static TextureSetup cachedSetup;
+	private static final Map<Object, TextureSetup> SETUP_CACHE = new IdentityHashMap<>();
 
 	public static MsdfTextRenderState of(Matrix3x2f pose, MsdfFont font, String text, float x, float y, float size, int color, @Nullable ScreenRectangle scissor) {
 		TextLayout layout = font.layout(text);
@@ -58,11 +59,7 @@ public record MsdfTextRenderState(
 	@Override
 	public TextureSetup textureSetup() {
 		var view = Minecraft.getInstance().getTextureManager().getTexture(font.texture).getTextureView();
-		if (view != cachedView) {
-			cachedView = view;
-			cachedSetup = TextureSetup.singleTexture(view, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-		}
-		return cachedSetup;
+		return SETUP_CACHE.computeIfAbsent(view, v -> TextureSetup.singleTexture(view, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)));
 	}
 
 	private void vertex(VertexConsumer consumer, float px, float py, float u, float v) {

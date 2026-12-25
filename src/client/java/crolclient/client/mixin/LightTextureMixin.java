@@ -1,24 +1,20 @@
 package crolclient.client.mixin;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import crolclient.client.modules.impl.render.FullbrightModule;
+import crolclient.client.modules.render.Fullbright;
 import net.minecraft.client.renderer.LightTexture;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Redirect;
 
-/**
- * Bypasses MC 1.21.11 OptionInstance gamma [0..1] clamping for Fullbright,
- * matching the pattern in angelvisuals' LightTextureMixin (adapted to Mojang mappings).
- */
 @Mixin(LightTexture.class)
 public abstract class LightTextureMixin {
-	@ModifyExpressionValue(
-		method = "updateLightTexture",
-		at = @At(value = "INVOKE", target = "Ljava/lang/Double;floatValue()F", ordinal = 1),
-		require = 0
-	)
-	private float crolclient$fullbrightGamma(float gamma) {
-		FullbrightModule mod = FullbrightModule.instance();
-		return mod != null ? mod.adjustGamma(gamma) : gamma;
+	@Redirect(method = "updateLightTexture", at = @At(value = "INVOKE", target = "Ljava/lang/Double;floatValue()F", ordinal = 1), require = 0)
+	private float crolclient$fullbright(Double value) {
+		float gamma = value != null ? value.floatValue() : 0.0f;
+		Fullbright fb = Fullbright.instance();
+		if (fb != null && fb.enabled) {
+			return Math.max(gamma, 1.0f + fb.gamma.getFloat() * 12.0f);
+		}
+		return gamma;
 	}
 }

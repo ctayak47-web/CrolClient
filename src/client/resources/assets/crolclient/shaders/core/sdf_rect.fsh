@@ -1,6 +1,9 @@
 #version 330
+
+#ifdef GL_ES
 precision highp float;
 precision highp int;
+#endif
 
 in vec4 vertexColor;
 in vec2 localPos;

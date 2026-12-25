@@ -1,125 +1,85 @@
 package crolclient.client.audio;
 
-import crolclient.client.theme.Theme;
-import crolclient.client.util.Ids;
+import crolclient.CrolClientMod;
+import crolclient.client.theme.ThemeManager;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvent;
 
-/** Plays CrolClient UI sounds (assets/crolclient/sounds + sounds.json). Never throws into the game. */
 public final class SoundManager {
+	public static final SoundEvent STARTUP = event("startup");
+	public static final SoundEvent FIRST_LAUNCH = event("first-launch");
+	public static final SoundEvent SHUTDOWN = event("shutdown");
+	public static final SoundEvent ENABLE = event("enable");
+	public static final SoundEvent DISABLE = event("disable");
+	public static final SoundEvent SWITCH_LEFT = event("switch-left");
+	public static final SoundEvent SWITCH_RIGHT = event("switch-right");
+	public static final SoundEvent SETTINGS_OPEN = event("settings-open");
+	public static final SoundEvent SETTINGS_CLOSE = event("settings-close");
+	public static final SoundEvent CONFIG_SAVE = event("config-save");
+	public static final SoundEvent CONFIG_LOAD = event("config-load");
+	public static final SoundEvent ARMOR_ALERT = event("armor-alert");
+	public static final SoundEvent TOTEM_POP = event("totem-pop");
+	public static final SoundEvent CRYSTAL_KILL = event("crystal-kill");
+	public static final SoundEvent FOUND_STASH = event("found-stash");
+	public static final SoundEvent CHAT_MENTION = event("chat-mention");
+	public static final SoundEvent PRIVATE_MESSAGE = event("private-message");
+	public static final SoundEvent LAG = event("lag");
+	public static final SoundEvent LAG_BACK = event("lag-back");
+	public static final SoundEvent NO_SETTINGS = event("no-settings");
+	public static final SoundEvent RANGE_IN = event("range-in");
+	public static final SoundEvent RANGE_OUT = event("range-out");
+
+	public static final SoundEvent[] KILLS = {
+		event("kill1"), event("kill2"), event("kill3"),
+		event("kill4"), event("kill5"), event("kill6")
+	};
+
+	private static boolean startupPlayed;
+
 	private SoundManager() {
 	}
 
-	public static void play(String name) {
-		play(name, 1f, 1f, 1f);
+	private static SoundEvent event(String name) {
+		return SoundEvent.createVariableRangeEvent(CrolClientMod.id(name));
 	}
 
-	public static void play(String name, float volumeMul, float pitch, float uiVolumeMul) {
-		if (!Theme.soundsEnabled) {
+	public static void play(SoundEvent event) {
+		play(event, 1.0f);
+	}
+
+	public static void play(SoundEvent event, float pitch) {
+		if (!ThemeManager.uiSounds() || event == null) {
 			return;
 		}
-		float vol = Theme.soundVolume * uiVolumeMul * volumeMul;
-		if (vol <= 0.01f) {
+		float vol = ThemeManager.uiSoundVolume();
+		if (vol <= 0.005f) {
 			return;
 		}
 		try {
 			Minecraft mc = Minecraft.getInstance();
-			if (mc == null || mc.getSoundManager() == null) {
-				return;
+			if (mc != null && mc.getSoundManager() != null) {
+				mc.getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, vol));
 			}
-			SoundEvent event = SoundEvent.createVariableRangeEvent(Ids.id(name));
-			mc.getSoundManager().play(SimpleSoundInstance.forUI(event, vol, pitch));
 		} catch (Throwable ignored) {
 		}
 	}
 
-	public static void startup() {
-		play("startup");
+	public static void playRandomKill() {
+		int idx = ThreadLocalRandom.current().nextInt(KILLS.length);
+		play(KILLS[idx], 1.0f);
 	}
 
-	public static void shutdown() {
-		play("shutdown");
+	public static void playTotemPop() {
+		play(TOTEM_POP, 1.0f);
 	}
 
-	public static void firstLaunch() {
-		play("first-launch");
-	}
-
-	public static void enable() {
-		play("enable", 0.9f, 1.0f, 1f);
-	}
-
-	public static void disable() {
-		play("disable", 0.9f, 1.0f, 1f);
-	}
-
-	public static void click() {
-		play("switch-right", 0.55f, 1.0f, 1f);
-	}
-
-	public static void switchLeft() {
-		play("switch-left", 0.8f, 1.0f, 1f);
-	}
-
-	public static void switchRight() {
-		play("switch-right", 0.8f, 1.0f, 1f);
-	}
-
-	public static void settingsOpen() {
-		play("settings-open");
-	}
-
-	public static void settingsClose() {
-		play("settings-close");
-	}
-
-	public static void configLoad() {
-		play("config-load");
-	}
-
-	public static void configSave() {
-		play("config-save");
-	}
-
-	public static void armorAlert() {
-		play("armor-alert");
-	}
-
-	public static void totemPop() {
-		play("totem-pop");
-	}
-
-	public static void kill() {
-		play("kill" + ThreadLocalRandom.current().nextInt(1, 7), 0.9f, 1.0f, 1f);
-	}
-
-	public static void chatMention() {
-		play("chat-mention");
-	}
-
-	public static void privateMessage() {
-		play("private-message");
-	}
-
-	public static void lag() {
-		play("lag");
-	}
-
-	public static void lagBack() {
-		play("lag-back");
-	}
-
-	public static void noSettings() {
-		play("no-settings");
-	}
-
-	public static void rangeIn() {
-		play("range-in");
-	}
-
-	public static void rangeOut() {
-		play("range-out");
+	public static void playStartupOnce() {
+		if (startupPlayed) {
+			return;
+		}
+		startupPlayed = true;
+		play(STARTUP, 1.0f);
 	}
 }

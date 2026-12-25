@@ -1,6 +1,5 @@
 package crolclient.client.render;
 
-import crolclient.client.theme.Theme;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
@@ -11,18 +10,15 @@ import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import crolclient.client.theme.ThemeManager;
 import java.util.OptionalInt;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
+import org.jetbrains.annotations.Nullable;
 
-/**
- * Dual Kawase blur used by glass panels (gui_down + gui_kawase_down/up). Targets are allocated
- * lazily and resized only when the window changes. Blur levels come from the Quality Mode and
- * Blur Strength sliders.
- */
 public final class GuiBlur {
 	private static final int FIRST = 4;
 	private static final int LEVELS = 3;
@@ -32,7 +28,7 @@ public final class GuiBlur {
 
 	private static final RenderTarget[] TARGETS = new RenderTarget[LEVELS];
 	private static boolean requested;
-	private static boolean ready;
+	private static boolean failed;
 	private static Object cachedView;
 	private static TextureSetup cachedSetup;
 
@@ -45,8 +41,15 @@ public final class GuiBlur {
 		return FLIP_Y;
 	}
 
-	public static boolean available() {
-		return true;
+	public static boolean isAvailable() {
+		if (failed) {
+			return false;
+		}
+		ThemeManager.QualityMode q = ThemeManager.qualityMode();
+		if (q == ThemeManager.QualityMode.LITE) {
+			return false;
+		}
+		return ThemeManager.blurStrength() > 0.01f;
 	}
 
 	private static boolean detectFlipY() {
@@ -79,7 +82,7 @@ public final class GuiBlur {
 	}
 
 	public static void request() {
-		if (Theme.quality == Theme.Quality.LITE) {
+		if (!isAvailable()) {
 			return;
 		}
 		requested = true;
@@ -89,26 +92,26 @@ public final class GuiBlur {
 	}
 
 	public static void flush() {
-		if (!requested) {
+		if (!requested || !isAvailable()) {
+			requested = false;
 			return;
 		}
 		requested = false;
 		try {
 			update();
-			ready = true;
 		} catch (Throwable ignored) {
-			ready = false;
+			failed = true;
 		}
 	}
 
 	private static void ensureTargets() {
 		Window window = Minecraft.getInstance().getWindow();
-		int div0 = FIRST;
-		if (Theme.quality == Theme.Quality.ULTRA) {
-			div0 = 2;
+		if (window == null) {
+			return;
 		}
+		int extraDiv = ThemeManager.qualityMode() == ThemeManager.QualityMode.BALANCED ? 2 : 1;
 		for (int i = 0; i < LEVELS; i++) {
-			int div = div0 << i;
+			int div = (FIRST << i) * extraDiv;
 			int w = Math.max(1, window.getWidth() / div);
 			int h = Math.max(1, window.getHeight() / div);
 			RenderTarget target = TARGETS[i];
@@ -122,25 +125,21 @@ public final class GuiBlur {
 
 	private static void update() {
 		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.getMainRenderTarget() == null) {
+			return;
+		}
 		ensureTargets();
-		int count = levels();
+		if (TARGETS[0] == null) {
+			return;
+		}
+		int activeLevels = ThemeManager.qualityMode() == ThemeManager.QualityMode.ULTRA ? LEVELS : 2;
 		pass(BOX, mc.getMainRenderTarget().getColorTextureView(), TARGETS[0]);
-		for (int i = 1; i < count; i++) {
+		for (int i = 1; i < activeLevels; i++) {
 			pass(DOWN, TARGETS[i - 1].getColorTextureView(), TARGETS[i]);
 		}
-		for (int i = count - 2; i >= 0; i--) {
+		for (int i = activeLevels - 2; i >= 0; i--) {
 			pass(UP, TARGETS[i + 1].getColorTextureView(), TARGETS[i]);
 		}
-	}
-
-	private static int levels() {
-		int max = Theme.quality.blurLevels;
-		if (max < 1) {
-			return 1;
-		}
-		float strength = Theme.blurStrength;
-		int n = strength > 0.66f ? 3 : (strength > 0.33f ? 2 : 1);
-		return Math.min(max, Math.min(LEVELS, n));
 	}
 
 	private static void pass(RenderPipeline pipeline, GpuTextureView input, RenderTarget output) {
@@ -152,9 +151,10 @@ public final class GuiBlur {
 		}
 	}
 
+	@Nullable
 	public static TextureSetup setup() {
-		if (TARGETS[0] == null) {
-			ensureTargets();
+		if (TARGETS[0] == null || failed) {
+			return null;
 		}
 		var view = TARGETS[0].getColorTextureView();
 		if (view != cachedView) {

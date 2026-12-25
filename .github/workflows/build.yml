@@ -2,9 +2,9 @@ name: Build CrolClient
 
 on:
   push:
-    branches: ["**"]
+    branches: [ main, master ]
   pull_request:
-    branches: ["main"]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -14,27 +14,26 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-    
-      - name: Set up Java 25
+
+      - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: "25"
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'gradle'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Grant execute permission for gradlew
+      - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build Fabric mod
-        run: ./gradlew build --no-daemon
+      - name: Build with Gradle
+        run: ./gradlew clean build --no-daemon
 
-      - name: Upload built JAR
+      - name: Upload CrolClient JAR
         uses: actions/upload-artifact@v4
         with:
-          name: crolclient-jar
+          name: crolclient-1.0.0
           path: |
-            build/libs/*.jar
+            build/libs/crolclient-*.jar
             !build/libs/*-sources.jar
+            !build/libs/*-dev.jar
           if-no-files-found: error

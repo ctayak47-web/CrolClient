@@ -44,13 +44,33 @@
       "crolclient:found-stash"
     ]
   },
-  "kill": {
+  "kill1": {
     "sounds": [
-      "crolclient:kill1",
-      "crolclient:kill2",
-      "crolclient:kill3",
-      "crolclient:kill4",
-      "crolclient:kill5",
+      "crolclient:kill1"
+    ]
+  },
+  "kill2": {
+    "sounds": [
+      "crolclient:kill2"
+    ]
+  },
+  "kill3": {
+    "sounds": [
+      "crolclient:kill3"
+    ]
+  },
+  "kill4": {
+    "sounds": [
+      "crolclient:kill4"
+    ]
+  },
+  "kill5": {
+    "sounds": [
+      "crolclient:kill5"
+    ]
+  },
+  "kill6": {
+    "sounds": [
       "crolclient:kill6"
     ]
   },

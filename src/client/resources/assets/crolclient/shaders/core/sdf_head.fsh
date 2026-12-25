@@ -1,6 +1,9 @@
 #version 330
+
+#ifdef GL_ES
 precision highp float;
 precision highp int;
+#endif
 
 uniform sampler2D Sampler0;
 

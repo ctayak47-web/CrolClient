@@ -3,13 +3,6 @@ plugins {
 	id 'maven-publish'
 }
 
-version = project.version
-group = project.group
-
-base {
-	archivesName = "crolclient"
-}
-
 repositories {
 }
 
@@ -33,6 +26,10 @@ dependencies {
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
+base {
+	archivesName = project.archives_base_name
+}
+
 processResources {
 	def version = project.version
 	inputs.property "version", version
@@ -43,8 +40,8 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.encoding = "UTF-8"
 	it.options.release = 21
+	it.options.encoding = "UTF-8"
 }
 
 java {
@@ -52,6 +49,15 @@ java {
 
 	sourceCompatibility = JavaVersion.VERSION_21
 	targetCompatibility = JavaVersion.VERSION_21
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+
+	from("LICENSE") {
+		rename { "${it}_$projectName" }
+	}
 }
 
 publishing {

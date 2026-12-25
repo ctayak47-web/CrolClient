@@ -3,7 +3,7 @@
 	"id": "crolclient",
 	"version": "${version}",
 	"name": "CrolClient",
-	"description": "CrolClient - a visual client with a glass UI, custom HUD, media widgets and world visuals for Minecraft 1.21.11.",
+	"description": "Original Dark Green Glass client UI, HUD, media/lyrics, and visual ambience suite for Minecraft 1.21.11 (Android / Zalith Launcher compatible).",
 	"authors": [
 		"CrolClient"
 	],
@@ -11,8 +11,11 @@
 	"icon": "assets/crolclient/icon.png",
 	"environment": "client",
 	"entrypoints": {
+		"main": [
+			"crolclient.CrolClientMod"
+		],
 		"client": [
-			"crolclient.client.CrolClientClient"
+			"crolclient.client.CrolClient"
 		]
 	},
 	"mixins": [
@@ -23,7 +26,7 @@
 	],
 	"accessWidener": "crolclient.accesswidener",
 	"depends": {
-		"fabricloader": ">=0.18.1",
+		"fabricloader": ">=0.20.1",
 		"minecraft": "~1.21.11",
 		"java": ">=21",
 		"fabric-api": "*"

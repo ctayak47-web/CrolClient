@@ -1,0 +1,23 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "crolclient.client.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": [
+		"GuiRendererMixin",
+		"FogRendererMixin",
+		"LevelRendererMixin",
+		"ClientLevelDataMixin",
+		"KeyboardHandlerMixin",
+		"MouseHandlerMixin",
+		"ChatScreenMixin",
+		"GameRendererMixin",
+		"ItemInHandRendererMixin",
+		"LightTextureMixin",
+		"MinecraftClientMixin",
+		"ItemEntityRendererMixin"
+	],
+	"injectors": {
+		"defaultRequire": 0
+	}
+}

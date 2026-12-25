@@ -1,17 +1,13 @@
 package crolclient.client.render.sdf;
 
-import crolclient.client.render.GuiBlur;
 import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import crolclient.client.render.GuiBlur;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
-/**
- * All CrolClient GUI pipelines. Shaders live under assets/crolclient/shaders/core and are
- * written for MobileGlues (no layout(binding), float literals, explicit precision).
- */
 public final class SdfPipelines {
 	public static final VertexFormat FORMAT = VertexFormat.builder()
 		.add("Position", VertexFormatElement.POSITION)
@@ -31,16 +27,6 @@ public final class SdfPipelines {
 		.withLocation(id("pipeline/msdf_text"))
 		.withVertexShader(id("core/msdf_text"))
 		.withFragmentShader(id("core/msdf_text"))
-		.withSampler("Sampler0")
-		.withVertexFormat(TEXT_FORMAT, VertexFormat.Mode.QUADS)
-		.withBlend(BlendFunction.TRANSLUCENT)
-		.withCull(false)
-		.build());
-
-	public static final RenderPipeline TTF_TEXT = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
-		.withLocation(id("pipeline/ttf_text"))
-		.withVertexShader(id("core/ttf_text"))
-		.withFragmentShader(id("core/ttf_text"))
 		.withSampler("Sampler0")
 		.withVertexFormat(TEXT_FORMAT, VertexFormat.Mode.QUADS)
 		.withBlend(BlendFunction.TRANSLUCENT)
@@ -98,16 +84,6 @@ public final class SdfPipelines {
 		.withLocation(id("pipeline/sdf_head"))
 		.withVertexShader(id("core/sdf_rect"))
 		.withFragmentShader(id("core/sdf_head"))
-		.withSampler("Sampler0")
-		.withVertexFormat(FORMAT, VertexFormat.Mode.QUADS)
-		.withBlend(BlendFunction.TRANSLUCENT)
-		.withCull(false)
-		.build());
-
-	public static final RenderPipeline TEX = RenderPipelines.register(RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
-		.withLocation(id("pipeline/tex_rect"))
-		.withVertexShader(id("core/tex_rect"))
-		.withFragmentShader(id("core/tex_rect"))
 		.withSampler("Sampler0")
 		.withVertexFormat(FORMAT, VertexFormat.Mode.QUADS)
 		.withBlend(BlendFunction.TRANSLUCENT)

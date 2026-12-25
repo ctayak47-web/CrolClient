@@ -1,6 +1,9 @@
 #version 330
+
+#ifdef GL_ES
 precision highp float;
 precision highp int;
+#endif
 
 #moj_import <minecraft:dynamictransforms.glsl>
 #moj_import <minecraft:projection.glsl>

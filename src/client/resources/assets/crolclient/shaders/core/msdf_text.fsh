@@ -1,6 +1,9 @@
 #version 330
+
+#ifdef GL_ES
 precision highp float;
 precision highp int;
+#endif
 
 uniform sampler2D Sampler0;
 
@@ -9,7 +12,7 @@ in vec4 vertexColor;
 
 out vec4 fragColor;
 
-const float PX_RANGE = 6.0;
+const float PX_RANGE = 10.0;
 
 void main() {
     vec3 msd = texture(Sampler0, texCoord).rgb;
