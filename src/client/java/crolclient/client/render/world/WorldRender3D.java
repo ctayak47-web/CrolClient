@@ -77,7 +77,7 @@ public final class WorldRender3D {
 			|| (wp != null);
 		if (!any) return;
 
-		Camera cam = context.gameRenderer().getCamera();
+		Camera cam = context.gameRenderer().getMainCamera();
 		Vec3 camPos = cam.position();
 		float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
