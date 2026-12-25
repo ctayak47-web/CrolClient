@@ -303,7 +303,7 @@ public class CrolTitleScreen extends Screen {
 					case 3 -> this.minecraft.setScreen(new CrolMusicScreen(this));
 					case 4 -> this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options));
 					case 5 -> this.minecraft.setScreen(new ClickGuiScreen());
-					case 6 -> this.minecraft.setScreen(new CrolLockScreen(this));
+					case 6 -> this.minecraft.setScreen(new CrolLockScreen());
 					case 7 -> this.minecraft.stop();
 				}
 				return true;
