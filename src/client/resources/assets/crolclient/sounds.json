@@ -1,0 +1,122 @@
+{
+  "armor-alert": {
+    "sounds": [
+      "crolclient:armor-alert"
+    ]
+  },
+  "chat-mention": {
+    "sounds": [
+      "crolclient:chat-mention"
+    ]
+  },
+  "config-load": {
+    "sounds": [
+      "crolclient:config-load"
+    ]
+  },
+  "config-save": {
+    "sounds": [
+      "crolclient:config-save"
+    ]
+  },
+  "crystal-kill": {
+    "sounds": [
+      "crolclient:crystal-kill"
+    ]
+  },
+  "disable": {
+    "sounds": [
+      "crolclient:disable"
+    ]
+  },
+  "enable": {
+    "sounds": [
+      "crolclient:enable"
+    ]
+  },
+  "first-launch": {
+    "sounds": [
+      "crolclient:first-launch"
+    ]
+  },
+  "found-stash": {
+    "sounds": [
+      "crolclient:found-stash"
+    ]
+  },
+  "kill": {
+    "sounds": [
+      "crolclient:kill1",
+      "crolclient:kill2",
+      "crolclient:kill3",
+      "crolclient:kill4",
+      "crolclient:kill5",
+      "crolclient:kill6"
+    ]
+  },
+  "lag": {
+    "sounds": [
+      "crolclient:lag"
+    ]
+  },
+  "lag-back": {
+    "sounds": [
+      "crolclient:lag-back"
+    ]
+  },
+  "no-settings": {
+    "sounds": [
+      "crolclient:no-settings"
+    ]
+  },
+  "private-message": {
+    "sounds": [
+      "crolclient:private-message"
+    ]
+  },
+  "range-in": {
+    "sounds": [
+      "crolclient:range-in"
+    ]
+  },
+  "range-out": {
+    "sounds": [
+      "crolclient:range-out"
+    ]
+  },
+  "settings-close": {
+    "sounds": [
+      "crolclient:settings-close"
+    ]
+  },
+  "settings-open": {
+    "sounds": [
+      "crolclient:settings-open"
+    ]
+  },
+  "shutdown": {
+    "sounds": [
+      "crolclient:shutdown"
+    ]
+  },
+  "startup": {
+    "sounds": [
+      "crolclient:startup"
+    ]
+  },
+  "switch-left": {
+    "sounds": [
+      "crolclient:switch-left"
+    ]
+  },
+  "switch-right": {
+    "sounds": [
+      "crolclient:switch-right"
+    ]
+  },
+  "totem-pop": {
+    "sounds": [
+      "crolclient:totem-pop"
+    ]
+  }
+}
