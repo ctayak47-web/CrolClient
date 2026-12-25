@@ -1,10 +1,10 @@
 package crolclient.client.media;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
+import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,16 +18,14 @@ import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.sounds.JOrbisAudioStream;
 import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.AL11;
-import org.lwjgl.stb.STBVorbis;
-import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
-import org.lwjgl.system.libc.LibCStdlib;
 
 /**
- * OpenAL + STBVorbis audio engine for CrolClient.
- * Decodes .ogg (Vorbis) natively via LWJGL STBVorbis and .wav via AudioSystem,
+ * OpenAL + JOrbis audio engine for CrolClient.
+ * Decodes .ogg (Vorbis) with JOrbis and .wav via AudioSystem,
  * then plays directly through Minecraft's active OpenAL Soft device so music
  * works cleanly on Android/Zalith Launcher AND desktop PC with real seek,
  * pause/resume, volume, loop, and auto-advance.
@@ -241,9 +239,12 @@ public final class LocalAudioPlayer {
 		if (index < 0 || index >= PLAYLIST.size()) return;
 		Path file = PLAYLIST.get(index);
 		trackName = stripExt(file.getFileName().toString());
+		trace("1 start: " + trackName);
 		String[] meta = LyricsManager.parseName(trackName);
 		LyricsManager.setTrackMeta(meta[0], meta[1]);
+		trace("2 cover");
 		CoverArtManager.request(meta[0], meta[1]);
+		trace("3 lyrics");
 		LyricsManager.resetForTrack();
 
 		Path lrc = file.resolveSibling(trackName + ".lrc");
@@ -255,6 +256,7 @@ public final class LocalAudioPlayer {
 		status = "Decoding...";
 		IO.execute(() -> {
 			try {
+				trace("4 read file");
 				byte[] rawBytes = Files.readAllBytes(file);
 				String lower = file.getFileName().toString().toLowerCase();
 
@@ -262,24 +264,15 @@ public final class LocalAudioPlayer {
 				final int sampleRate;
 				final int channels;
 
+				trace("5 decode, bytes=" + rawBytes.length);
 				if (lower.endsWith(".ogg")) {
-					ByteBuffer oggBuf = MemoryUtil.memAlloc(rawBytes.length);
-					oggBuf.put(rawBytes).flip();
-					try (MemoryStack stack = MemoryStack.stackPush()) {
-						IntBuffer chBuf = stack.mallocInt(1);
-						IntBuffer srBuf = stack.mallocInt(1);
-						ShortBuffer decoded = STBVorbis.stb_vorbis_decode_memory(oggBuf, chBuf, srBuf);
-						if (decoded == null) {
-							status = "Bad .ogg file";
-							return;
-						}
-						channels = Math.max(1, chBuf.get(0));
-						sampleRate = Math.max(8000, srBuf.get(0));
+					// Minecraft's own pure-Java Vorbis decoder: no native memory to manage
+					try (JOrbisAudioStream ogg = new JOrbisAudioStream(new ByteArrayInputStream(rawBytes))) {
+						channels = ogg.getFormat().getChannels();
+						sampleRate = Math.round(ogg.getFormat().getSampleRate());
+						ShortBuffer decoded = ogg.readAll().order(ByteOrder.nativeOrder()).asShortBuffer();
 						pcmSamples = new short[decoded.remaining()];
 						decoded.get(pcmSamples);
-						LibCStdlib.free(decoded);
-					} finally {
-						MemoryUtil.memFree(oggBuf);
 					}
 				} else {
 					try (InputStream in = new BufferedInputStream(Files.newInputStream(file));
@@ -308,17 +301,21 @@ public final class LocalAudioPlayer {
 					}
 				}
 
+				trace("6 decoded, samples=" + pcmSamples.length);
 				long dur = Math.max(1000L, Math.round((pcmSamples.length / (double) channels) * 1000.0 / sampleRate));
 				int format = (channels == 1) ? AL10.AL_FORMAT_MONO16 : AL10.AL_FORMAT_STEREO16;
 
 				runOnAlThread(() -> {
 					try {
+						trace("7 cleanup");
 						cleanupAl();
+						trace("8 create source");
 						int bufId = AL10.alGenBuffers();
 						int srcId = AL10.alGenSources();
 						ShortBuffer sb = MemoryUtil.memAllocShort(pcmSamples.length);
 						try {
 							sb.put(pcmSamples).flip();
+							trace("9 upload " + sampleRate + "Hz ch=" + channels);
 							AL10.alBufferData(bufId, format, sb, sampleRate);
 						} finally {
 							MemoryUtil.memFree(sb);
@@ -328,8 +325,10 @@ public final class LocalAudioPlayer {
 						AL10.alSourcei(srcId, AL10.AL_SOURCE_RELATIVE, AL10.AL_TRUE);
 						AL10.alSource3f(srcId, AL10.AL_POSITION, 0f, 0f, 0f);
 						AL10.alSourcei(srcId, AL10.AL_LOOPING, loop ? AL10.AL_TRUE : AL10.AL_FALSE);
+						trace("10 play");
 						AL10.alSourcePlay(srcId);
 
+						trace("11 playing OK");
 						alBuffer = bufId;
 						alSource = srcId;
 						durationMs = dur;
@@ -351,6 +350,11 @@ public final class LocalAudioPlayer {
 				LyricsManager.playTimer();
 			}
 		});
+	}
+
+	private static void trace(String step) {
+		System.out.println("[CrolAudio] " + step);
+		System.out.flush();
 	}
 
 	private static void cleanupAl() {
