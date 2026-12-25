@@ -41,6 +41,19 @@ public final class ThemeManager {
 		}
 	}
 
+	public enum GuiLayout {
+		MODERN("Modern"),
+		COLUMNS("Columns"),
+		SIDEBAR("Sidebar"),
+		COMPACT("Compact");
+
+		public final String title;
+
+		GuiLayout(String title) {
+			this.title = title;
+		}
+	}
+
 	public enum QualityMode {
 		ULTRA("Ultra"),
 		BALANCED("Balanced"),
@@ -69,6 +82,7 @@ public final class ThemeManager {
 	private static float uiScale = 1.0f;          // 0.75..1.35
 	private static float animationSpeed = 1.65f;   // 0.5..2.0
 	private static QualityMode qualityMode = QualityMode.BALANCED;
+	private static GuiLayout guiLayout = GuiLayout.MODERN;
 	private static boolean uiSounds = true;
 	private static float uiSoundVolume = 0.65f;   // 0..1
 
@@ -131,6 +145,9 @@ public final class ThemeManager {
 	public static QualityMode qualityMode() { return qualityMode; }
 	public static void setQualityMode(QualityMode q) { qualityMode = q; }
 
+	public static GuiLayout guiLayout() { return guiLayout; }
+	public static void setGuiLayout(GuiLayout l) { guiLayout = l == null ? GuiLayout.MODERN : l; }
+
 	public static boolean uiSounds() { return uiSounds; }
 	public static void setUiSounds(boolean b) { uiSounds = b; }
 
@@ -153,6 +170,7 @@ public final class ThemeManager {
 		o.addProperty("uiScale", uiScale);
 		o.addProperty("animationSpeed", animationSpeed);
 		o.addProperty("qualityMode", qualityMode.name());
+		o.addProperty("guiLayout", guiLayout.name());
 		o.addProperty("uiSounds", uiSounds);
 		o.addProperty("uiSoundVolume", uiSoundVolume);
 		return o;
@@ -175,6 +193,12 @@ public final class ThemeManager {
 			if (o.has("uiScale")) setUiScale(o.get("uiScale").getAsFloat());
 			if (o.has("animationSpeed")) setAnimationSpeed(o.get("animationSpeed").getAsFloat());
 			if (o.has("qualityMode")) setQualityMode(QualityMode.valueOf(o.get("qualityMode").getAsString()));
+			if (o.has("guiLayout")) {
+				String gl = o.get("guiLayout").getAsString();
+				if ("CLASSIC".equals(gl)) setGuiLayout(GuiLayout.COLUMNS);
+				else if ("MINIMAL".equals(gl)) setGuiLayout(GuiLayout.COMPACT);
+				else setGuiLayout(GuiLayout.valueOf(gl));
+			}
 			if (o.has("uiSounds")) setUiSounds(o.get("uiSounds").getAsBoolean());
 			if (o.has("uiSoundVolume")) setUiSoundVolume(o.get("uiSoundVolume").getAsFloat());
 		} catch (Throwable ignored) {

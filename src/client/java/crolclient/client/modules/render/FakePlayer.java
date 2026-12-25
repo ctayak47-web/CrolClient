@@ -9,13 +9,17 @@ import crolclient.client.module.setting.BooleanSetting;
 import crolclient.client.module.setting.StringSetting;
 import java.util.UUID;
 import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 
 public class FakePlayer extends Module {
 	private static FakePlayer INSTANCE;
 	private RemotePlayer clone;
 
-	public final StringSetting nick = add(new StringSetting("Nickname", "CrolDummy"));
+	// ClientAsset.ResourceTexture(id) automatically resolves to assets/<ns>/textures/<path>.png
+	public static final Identifier FAKE_PLAYER_SKIN = Identifier.fromNamespaceAndPath("crolclient", "skins/fake_player");
+
+	public final StringSetting nick = add(new StringSetting("Nickname", "CrolClient"));
 	public final BooleanSetting infiniteTotems = add(new BooleanSetting("Infinite Totems", true));
 
 	public FakePlayer() {
@@ -30,7 +34,7 @@ public class FakePlayer extends Module {
 	protected void onEnable() {
 		if (mc == null || mc.player == null || mc.level == null) return;
 		removeClone();
-		GameProfile profile = new GameProfile(UUID.randomUUID(), nick.get().isEmpty() ? "CrolDummy" : nick.get());
+		GameProfile profile = new GameProfile(UUID.randomUUID(), nick.get().isEmpty() ? "CrolClient" : nick.get());
 		clone = new RemotePlayer(mc.level, profile);
 		clone.copyPosition(mc.player);
 		clone.setYRot(mc.player.getYRot());
