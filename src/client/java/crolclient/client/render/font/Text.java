@@ -12,7 +12,7 @@ import org.joml.Matrix3x2f;
 
 /**
  * Single text facade for all CrolClient UI/HUD/screens. Vanilla Font is never used.
- * Font Family: Poppins MSDF (latin, with SF fallback for Cyrillic), SF Pro or Inter (pure-Java TTF).
+ * Font Family: Poppins MSDF (Latin, with SF Pro fallback for Cyrillic/bold), SF Pro or Inter (pure-Java TTF).
  */
 public final class Text {
 	private Text() {
@@ -35,23 +35,28 @@ public final class Text {
 		return true;
 	}
 
-	private static TtfFont ttfFor(boolean bold, String text) {
-		return switch (Theme.fontFamily) {
-			case SF_PRO -> bold ? TtfFonts.sfSemibold() : TtfFonts.sfRegular();
-			case INTER -> bold ? TtfFonts.interSemibold() : TtfFonts.interRegular();
-			default -> bold ? TtfFonts.sfSemibold() : TtfFonts.sfRegular();
-		};
+	private static boolean useMsdf(String text, boolean bold) {
+		return Theme.fontFamily == Theme.FontFamily.POPPINS && !bold && asciiOnly(text);
 	}
 
 	public static float width(String text, float size) {
+		return width(text, size, false);
+	}
+
+	public static float widthBold(String text, float size) {
+		return width(text, size, true);
+	}
+
+	private static float width(String text, float size, boolean bold) {
 		if (text == null || text.isEmpty()) {
 			return 0f;
 		}
-		if (Theme.fontFamily == Theme.FontFamily.POPPINS && asciiOnly(text)) {
+		if (useMsdf(text, bold)) {
 			return MsdfText.width(text, size);
 		}
 		try {
-			return ttfFor(false, text).width(text, size, guiScale());
+			TtfFont font = TtfFonts.forStyle(bold, Theme.fontFamily.name());
+			return font.layout(text, size, guiScale()).width;
 		} catch (Throwable ignored) {
 			return MsdfText.width(text, size);
 		}
@@ -74,15 +79,41 @@ public final class Text {
 		if (text == null || text.isEmpty() || g == null || color >>> 24 == 0) {
 			return;
 		}
-		if (Theme.fontFamily == Theme.FontFamily.POPPINS && asciiOnly(text) && !bold) {
+		if (useMsdf(text, bold)) {
 			MsdfText.draw(g, text, x, y, size, color);
 			return;
 		}
 		try {
-			TtfFont font = ttfFor(bold, text);
-			g.guiRenderState.submitGuiElement(TtfTextRenderState.of(new Matrix3x2f(g.pose()), font, text, x, y, size, color, guiScale(), g.scissorStack.peek()));
+			TtfFont font = TtfFonts.forStyle(bold, Theme.fontFamily.name());
+			float scale = guiScale();
+			TtfFont.Layout layout = font.layout(text, size, scale);
+			// Upload newly rasterized glyphs before the render state samples the atlas.
+			TtfFonts.flushAll();
+			Matrix3x2f pose = new Matrix3x2f(g.pose());
+			var scissor = g.scissorStack.peek();
+			int lastRef = -1;
+			for (int i = 0; i < layout.count; i++) {
+				int ref = layout.refs[i];
+				if (ref == lastRef) {
+					continue;
+				}
+				// A single state renders every quad of the same atlas page.
+				lastRef = ref;
+				boolean seen = false;
+				for (int j = 0; j < i; j++) {
+					if (layout.refs[j] == ref) {
+						seen = true;
+						break;
+					}
+				}
+				if (!seen) {
+					g.guiRenderState.submitGuiElement(TtfTextRenderState.of(pose, layout, ref, x, y, size, color, scissor));
+				}
+			}
 		} catch (Throwable ignored) {
-			MsdfText.draw(g, text, x, y, size, color);
+			if (asciiOnly(text)) {
+				MsdfText.draw(g, text, x, y, size, color);
+			}
 		}
 	}
 
@@ -99,7 +130,7 @@ public final class Text {
 		if (text == null || text.isEmpty()) {
 			return;
 		}
-		float w = width(text, size);
+		float w = width(text, size, bold);
 		draw(g, text, cx - w * 0.5f, cy - 0.45f * size, size, color, bold);
 	}
 
@@ -108,7 +139,7 @@ public final class Text {
 		if (text == null || text.isEmpty()) {
 			return;
 		}
-		float w = width(text, size);
+		float w = width(text, size, false);
 		draw(g, text, rightX - w, cy - 0.45f * size, size, color);
 	}
 
@@ -116,7 +147,7 @@ public final class Text {
 		if (text == null || text.isEmpty()) {
 			return;
 		}
-		float w = width(text, size);
+		float w = width(text, size, true);
 		draw(g, text, rightX - w, cy - 0.45f * size, size, color, true);
 	}
 
@@ -135,16 +166,24 @@ public final class Text {
 	}
 
 	public static String trim(String text, float size, float maxWidth) {
+		return trim(text, size, maxWidth, false);
+	}
+
+	public static String trimBold(String text, float size, float maxWidth) {
+		return trim(text, size, maxWidth, true);
+	}
+
+	private static String trim(String text, float size, float maxWidth, boolean bold) {
 		if (text == null || text.isEmpty() || maxWidth <= 0f) {
 			return "";
 		}
-		if (width(text, size) <= maxWidth) {
+		if (width(text, size, bold) <= maxWidth) {
 			return text;
 		}
 		String dots = "...";
-		float dotsW = width(dots, size);
+		float dotsW = width(dots, size, bold);
 		int end = text.length();
-		while (end > 0 && width(text.substring(0, end), size) + dotsW > maxWidth) {
+		while (end > 0 && width(text.substring(0, end), size, bold) + dotsW > maxWidth) {
 			end--;
 		}
 		return text.substring(0, end).stripTrailing() + dots;

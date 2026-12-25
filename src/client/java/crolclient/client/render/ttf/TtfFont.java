@@ -1,6 +1,7 @@
 package crolclient.client.render.ttf;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -17,25 +19,70 @@ import net.minecraft.resources.Identifier;
 /**
  * Pure-Java TrueType rasterizer (no AWT, safe on Android / Zalith). Parses cmap, hmtx, loca
  * and glyf tables, flattens quadratic outlines and rasterizes them into a dynamic atlas with
- * 4x4 supersampling. Used for SF Pro and Inter (Cyrillic + Latin).
+ * 4x4 supersampling. A font can have a fallback font for code points it does not contain
+ * (for example Inter Latin + Inter Cyrillic).
  */
 public final class TtfFont {
 	public static final int PAGE_SIZE = 1024;
+	/** Baseline position inside a line, same as the MSDF text layout. */
+	public static final float BASELINE = 0.8f;
 
-	public record Glyph(Page page, int u, int v, int w, int h, int xOff, int yOff, float advance, boolean visible) {
+	private static final AtomicInteger NEXT_SERIAL = new AtomicInteger();
+	private static final List<TtfFont> REGISTRY = new ArrayList<>();
+
+	public static final class Glyph {
+		final int u;
+		final int v;
+		final int w;
+		final int h;
+		final int xOff;
+		final int yOff;
+		final float advance;
+		final boolean visible;
+		final int ref;
+
+		Glyph(int u, int v, int w, int h, int xOff, int yOff, float advance, boolean visible, int ref) {
+			this.u = u;
+			this.v = v;
+			this.w = w;
+			this.h = h;
+			this.xOff = xOff;
+			this.yOff = yOff;
+			this.advance = advance;
+			this.visible = visible;
+			this.ref = ref;
+		}
+	}
+
+	/** Laid out text: width in GUI units, 8 floats per quad and one atlas ref per quad. */
+	public static final class Layout {
+		public final float width;
+		public final float[] quads;
+		public final int[] refs;
+		public final int count;
+
+		Layout(float width, float[] quads, int[] refs, int count) {
+			this.width = width;
+			this.quads = quads;
+			this.refs = refs;
+			this.count = count;
+		}
 	}
 
 	public static final class Page {
 		final NativeImage image;
 		final DynamicTexture texture;
 		final Identifier id;
+		final int index;
 		int cursorX = 1;
 		int cursorY = 1;
 		int rowHeight = 0;
 		boolean dirty;
+		GpuTextureView view;
 
-		Page(String name, Identifier id) {
+		Page(String name, Identifier id, int index) {
 			this.id = id;
+			this.index = index;
 			this.image = new NativeImage(PAGE_SIZE, PAGE_SIZE, true);
 			this.texture = new DynamicTexture(() -> "crolclient ttf " + name, image);
 			Minecraft.getInstance().getTextureManager().register(id, texture);
@@ -45,8 +92,16 @@ public final class TtfFont {
 		void flush() {
 			if (dirty) {
 				texture.upload();
+				view = texture.getTextureView();
 				dirty = false;
 			}
+		}
+
+		GpuTextureView view() {
+			if (view == null) {
+				view = texture.getTextureView();
+			}
+			return view;
 		}
 	}
 
@@ -70,7 +125,6 @@ public final class TtfFont {
 	private final int descender;
 	private final int numberOfHMetrics;
 	private final int[] advances;
-	private final int[] cmap;
 	private final int cmapFormat;
 	private final int[] cmapSegStart;
 	private final int[] cmapSegEnd;
@@ -81,18 +135,23 @@ public final class TtfFont {
 	private final int cmapGroupsCount;
 	private final int cmap12Offset;
 	private final int locaOffset;
-	private final int locaLength;
 	private final int glyfOffset;
-	private final int glyfLength;
+	private final boolean usable;
+	private final int serial;
+	private final boolean registered;
+	private TtfFont fallback;
 	private final List<Page> pages = new ArrayList<>();
 	private final Map<Integer, Size> sizes = new HashMap<>();
-	private final Map<String, float[]> layoutCache = new LinkedHashMapCache(512);
-	private final String atlasPrefix;
+	final Map<String, Layout> layoutCache = new LinkedHashMapCache(512);
 
 	private TtfFont(String name, byte[] data) {
 		this.name = name;
 		this.data = data;
-		this.atlasPrefix = "crolclient/textures/font/ttf_" + name;
+		this.serial = NEXT_SERIAL.getAndIncrement();
+		synchronized (REGISTRY) {
+			REGISTRY.add(this);
+		}
+		this.registered = true;
 		int numTables = u16(4);
 		int head = 0;
 		int hhea = 0;
@@ -101,13 +160,12 @@ public final class TtfFont {
 		int cmapOff = 0;
 		int loca = 0;
 		int glyf = 0;
-		int locaLength = 0;
-		int glyfLength = 0;
+		boolean hasLoca = false;
+		boolean hasGlyf = false;
 		for (int i = 0; i < numTables; i++) {
 			int e = 12 + i * 16;
 			String tag = new String(data, e, 4, StandardCharsets.US_ASCII);
 			int off = s32(e + 8);
-			int len = s32(e + 12);
 			switch (tag) {
 				case "head" -> head = off;
 				case "hhea" -> hhea = off;
@@ -116,16 +174,37 @@ public final class TtfFont {
 				case "cmap" -> cmapOff = off;
 				case "loca" -> {
 					loca = off;
-					locaLength = len;
+					hasLoca = true;
 				}
 				case "glyf" -> {
 					glyf = off;
-					glyfLength = len;
+					hasGlyf = true;
 				}
-				// lengths are captured above (locaLength / glyfLength)
 				default -> {
 				}
 			}
+		}
+		this.locaOffset = loca;
+		this.glyfOffset = glyf;
+		this.usable = hasLoca && hasGlyf && head != 0 && hhea != 0 && maxp != 0 && hmtx != 0 && cmapOff != 0;
+		if (!usable) {
+			this.unitsPerEm = 1000;
+			this.indexToLocFormat = 0;
+			this.numGlyphs = 0;
+			this.ascender = 800;
+			this.descender = -200;
+			this.numberOfHMetrics = 0;
+			this.advances = new int[0];
+			this.cmapFormat = 0;
+			this.cmapSegStart = null;
+			this.cmapSegEnd = null;
+			this.cmapSegDelta = null;
+			this.cmapSegRangeOffset = null;
+			this.cmapRangeOffsetPos = 0;
+			this.cmapGroupsOff = 0;
+			this.cmapGroupsCount = 0;
+			this.cmap12Offset = 0;
+			return;
 		}
 		this.unitsPerEm = Math.max(16, u16(head + 18));
 		this.indexToLocFormat = s16(head + 50);
@@ -133,16 +212,12 @@ public final class TtfFont {
 		this.descender = s16(hhea + 6);
 		this.numberOfHMetrics = u16(hhea + 34);
 		this.numGlyphs = u16(maxp + 4);
-		this.locaOffset = loca;
-		this.glyfOffset = glyf;
-		this.locaLength = locaLength;
-		this.glyfLength = glyfLength;
 		this.advances = new int[numGlyphs];
 		for (int i = 0; i < numGlyphs; i++) {
-			int idx = Math.min(i, numberOfHMetrics - 1);
+			int idx = Math.min(i, Math.max(0, numberOfHMetrics - 1));
 			advances[i] = u16(hmtx + idx * 4);
 		}
-		// cmap: pick format 12 (3,10) or (3,1)/(0,x) format 4
+		// cmap: prefer format 12 (3,10) or (0,x), else format 4 (3,1) or (0,x)
 		int best12 = -1;
 		int best4 = -1;
 		int count = u16(cmapOff + 2);
@@ -163,14 +238,13 @@ public final class TtfFont {
 		if (best12 >= 0) {
 			this.cmapFormat = 12;
 			this.cmap12Offset = best12;
-			this.cmapGroupsCount = Math.max(0, s32(best12 + 12));
+			this.cmapGroupsCount = Math.max(0, Math.min(20000, s32(best12 + 12)));
 			this.cmapGroupsOff = best12 + 16;
 			this.cmapSegStart = null;
 			this.cmapSegEnd = null;
 			this.cmapSegDelta = null;
 			this.cmapSegRangeOffset = null;
 			this.cmapRangeOffsetPos = 0;
-			this.cmap = new int[0];
 		} else if (best4 >= 0) {
 			this.cmapFormat = 4;
 			int segCount = u16(best4 + 6) / 2;
@@ -192,9 +266,16 @@ public final class TtfFont {
 			this.cmap12Offset = 0;
 			this.cmapGroupsCount = 0;
 			this.cmapGroupsOff = 0;
-			this.cmap = new int[0];
 		} else {
-			throw new IllegalStateException("TTF " + name + " has no usable cmap");
+			this.cmapFormat = 0;
+			this.cmap12Offset = 0;
+			this.cmapGroupsCount = 0;
+			this.cmapGroupsOff = 0;
+			this.cmapSegStart = null;
+			this.cmapSegEnd = null;
+			this.cmapSegDelta = null;
+			this.cmapSegRangeOffset = null;
+			this.cmapRangeOffsetPos = 0;
 		}
 	}
 
@@ -213,6 +294,11 @@ public final class TtfFont {
 		} catch (IOException e) {
 			throw new IllegalStateException("Cannot read font " + resource, e);
 		}
+	}
+
+	public TtfFont fallback(TtfFont f) {
+		this.fallback = f;
+		return this;
 	}
 
 	// ---- binary helpers ----
@@ -240,7 +326,17 @@ public final class TtfFont {
 		return s32(o);
 	}
 
+	public boolean hasGlyph(int codePoint) {
+		if (!usable) {
+			return false;
+		}
+		return glyphId(codePoint) != 0;
+	}
+
 	private int glyphId(int codePoint) {
+		if (!usable || cmapFormat == 0) {
+			return 0;
+		}
 		if (cmapFormat == 12) {
 			int lo = 0;
 			int hi = cmapGroupsCount - 1;
@@ -284,10 +380,6 @@ public final class TtfFont {
 		return 0;
 	}
 
-	public boolean canDisplay(int codePoint) {
-		return glyphId(codePoint) != 0 && codePoint != ' ';
-	}
-
 	private int glyphOffset(int gid) {
 		if (gid < 0 || gid >= numGlyphs) {
 			return -1;
@@ -302,15 +394,14 @@ public final class TtfFont {
 		return next <= off ? -1 : glyfOffset + off;
 	}
 
-	private Size size(float px) {
-		int key = Math.max(6, Math.round(px));
-		return sizes.computeIfAbsent(key, k -> new Size(k, k / (float) unitsPerEm));
+	private Size size(int pxKey) {
+		return sizes.computeIfAbsent(pxKey, k -> new Size(k, k / (float) unitsPerEm));
 	}
 
 	private Page nextPage() {
 		int index = pages.size();
-		Identifier id = Identifier.fromNamespaceAndPath("crolclient", atlasPrefix.substring("crolclient/".length()) + "_" + index);
-		Page page = new Page(name + index, id);
+		Identifier id = Identifier.fromNamespaceAndPath("crolclient", "textures/font/ttf_" + name + "_" + index);
+		Page page = new Page(name + index, id, index);
 		pages.add(page);
 		return page;
 	}
@@ -338,18 +429,35 @@ public final class TtfFont {
 		for (Page p : pages) {
 			p.flush();
 		}
+		TtfFont f = fallback;
+		int guard = 0;
+		while (f != null && guard++ < 8) {
+			for (Page p : f.pages) {
+				p.flush();
+			}
+			f = f.fallback;
+		}
 	}
 
-	public Identifier atlasId(int page) {
-		if (pages.isEmpty()) {
-			nextPage();
+	/** Resolves an atlas reference back to a GPU texture view. */
+	public static GpuTextureView view(int ref) {
+		synchronized (REGISTRY) {
+			int fontIndex = ref >> 8;
+			int pageIndex = ref & 0xFF;
+			if (fontIndex < 0 || fontIndex >= REGISTRY.size()) {
+				return null;
+			}
+			TtfFont font = REGISTRY.get(fontIndex);
+			if (font.pages.isEmpty()) {
+				font.nextPage();
+			}
+			return font.pages.get(Math.min(pageIndex, font.pages.size() - 1)).view();
 		}
-		return pages.get(Math.min(page, pages.size() - 1)).id;
 	}
 
 	// ---- outline extraction ----
 	private static final class Outline {
-		final List<float[]> contours = new ArrayList<>(); // each: [x0,y0,x1,y1,...] flattened polygon (closure implicit)
+		final List<float[]> contours = new ArrayList<>();
 	}
 
 	private Outline loadOutline(int gid, float scale, float dx, float dy, int depth) {
@@ -467,23 +575,21 @@ public final class TtfFont {
 				p += 8;
 			}
 			boolean scaled = (flags & 0x0008) != 0 || (flags & 0x0040) != 0 || (flags & 0x0080) != 0;
-			if ((flags & 0x0002) == 0 || !scaled) {
+			if (((flags & 0x0002) == 0) || !scaled) {
 				Outline child = loadOutline(component, scale, dx + cdx * scale, dy + cdy * scale, depth + 1);
 				out.contours.addAll(child.contours);
 			} else {
-				// Apply 2x2 transform to child outline in font units
 				Outline child = loadOutline(component, scale, 0f, 0f, depth + 1);
 				float inv = 1f / scale;
 				for (float[] c : child.contours) {
+					float[] copy = new float[c.length];
 					for (int k = 0; k < c.length; k += 2) {
 						float ux = c[k] * inv;
 						float uy = c[k + 1] * inv;
-						float nx = (a * ux + cc * uy + cdx) * scale + dx;
-						float ny = (b * ux + d * uy + cdy) * scale + dy;
-						c[k] = nx;
-						c[k + 1] = ny;
+						copy[k] = (a * ux + cc * uy + cdx) * scale + dx;
+						copy[k + 1] = (b * ux + d * uy + cdy) * scale + dy;
 					}
-					out.contours.add(c);
+					out.contours.add(copy);
 				}
 			}
 			more = (flags & 0x0020) != 0;
@@ -497,41 +603,44 @@ public final class TtfFont {
 
 	/**
 	 * Converts one TrueType contour (on/off curve points) to a closed polygon in raster pixel
-	 * coordinates. scale = px/unitsPerEm, dx/dy = offset in pixels (y down).
+	 * coordinates. scale = px/unitsPerEm, dx/dy = offset in pixels. Y grows downward, so
+	 * ascenders have negative y values.
 	 */
 	private void flattenContour(int[] flags, int[] xs, int[] ys, int start, int end, float scale, float dx, float dy, Outline out) {
 		int n = end - start + 1;
 		List<float[]> pts = new ArrayList<>(n);
-		List<Boolean> on = new ArrayList<>(n);
-		for (int i = start; i <= end; i++) {
-			pts.add(new float[]{xs[i] * scale + dx, -ys[i] * scale + dy});
-			on.add((flags[i] & 0x01) != 0);
+		boolean[] on = new boolean[n];
+		for (int i = 0; i < n; i++) {
+			pts.add(new float[]{xs[start + i] * scale + dx, -ys[start + i] * scale + dy});
+			on[i] = (flags[start + i] & 0x01) != 0;
 		}
 		List<float[]> poly = new ArrayList<>();
 		float[] startPt;
 		int idx = 0;
-		if (on.get(0)) {
+		if (on[0]) {
 			startPt = pts.get(0);
 			idx = 1;
-		} else if (on.get(n - 1)) {
+		} else if (on[n - 1]) {
 			startPt = pts.get(n - 1);
 		} else {
 			startPt = mid(pts.get(n - 1), pts.get(0));
 		}
 		poly.add(startPt);
 		float[] cur = startPt;
-		for (int k = 0; k < n; k++) {
-			int i = (idx + k) % n;
+		int consumed = 0;
+		while (consumed < n) {
+			int i = (idx + consumed) % n;
 			float[] p = pts.get(i);
-			if (on.get(i)) {
+			if (on[i]) {
 				poly.add(p);
 				cur = p;
+				consumed += 1;
 			} else {
 				int ni = (i + 1) % n;
 				float[] next = pts.get(ni);
-				float[] endPt = on.get(ni) ? next : mid(p, next);
-				// quadratic bezier cur -> p(control) -> endPt
-				int steps = 6;
+				boolean nextOn = on[ni];
+				float[] endPt = nextOn ? next : mid(p, next);
+				int steps = 8;
 				for (int s = 1; s <= steps; s++) {
 					float t = s / (float) steps;
 					float u = 1f - t;
@@ -540,10 +649,10 @@ public final class TtfFont {
 					poly.add(new float[]{qx, qy});
 				}
 				cur = endPt;
-				if (!on.get(ni)) {
-					// skip next point next iteration by advancing k
-					k++;
-				}
+				// An off-curve point followed by an on-curve point consumes both points.
+				// Two off-curve points in a row use an implied on-curve midpoint and only
+				// consume the first one (the second one becomes the next control point).
+				consumed += nextOn ? 2 : 1;
 			}
 		}
 		float[] arr = new float[poly.size() * 2];
@@ -561,13 +670,13 @@ public final class TtfFont {
 	private Glyph rasterize(Size sz, int codePoint) {
 		int gid = glyphId(codePoint);
 		float advance = (gid >= 0 && gid < advances.length ? advances[gid] : unitsPerEm * 0.3f) * sz.scale;
-		if (gid == 0) {
-			return new Glyph(null, 0, 0, 0, 0, 0, 0, advance, false);
+		if (gid == 0 || !usable) {
+			return new Glyph(0, 0, 0, 0, 0, 0, advance, false, 0);
 		}
-		// outline in font pixel space: x right, y up, baseline at 0
+		// Outline in pixel space: x right, y down, baseline at 0 (ascenders are negative y).
 		Outline outline = loadOutline(gid, sz.scale, 0f, 0f, 0);
 		if (outline.contours.isEmpty()) {
-			return new Glyph(null, 0, 0, 0, 0, 0, 0, advance, false);
+			return new Glyph(0, 0, 0, 0, 0, 0, advance, false, 0);
 		}
 		float minX = Float.MAX_VALUE;
 		float minY = Float.MAX_VALUE;
@@ -589,16 +698,16 @@ public final class TtfFont {
 		int w = Math.max(1, bx1 - bx0);
 		int h = Math.max(1, by1 - by0);
 		if (w > 240 || h > 240) {
-			return new Glyph(null, 0, 0, 0, 0, 0, 0, advance, false);
+			return new Glyph(0, 0, 0, 0, 0, 0, advance, false, 0);
 		}
-		// convert contours to bitmap space: x = x - bx0, y = by1 - y (row 0 top)
+		// Bitmap space: x = x - bx0, y = y - by0 (row 0 is the top of the glyph).
 		float[][] polys = new float[outline.contours.size()][];
 		for (int ci = 0; ci < outline.contours.size(); ci++) {
 			float[] c = outline.contours.get(ci);
 			float[] p = new float[c.length];
 			for (int i = 0; i < c.length; i += 2) {
 				p[i] = c[i] - bx0;
-				p[i + 1] = by1 - c[i + 1];
+				p[i + 1] = c[i + 1] - by0;
 			}
 			polys[ci] = p;
 		}
@@ -632,7 +741,6 @@ public final class TtfFont {
 				if (n == 0) {
 					continue;
 				}
-				// insertion sort by x
 				for (int i = 1; i < n; i++) {
 					float xv = xs[i];
 					int dv = dirs[i];
@@ -651,7 +759,6 @@ public final class TtfFont {
 					int hits = 0;
 					for (int subx = 0; subx < ss; subx++) {
 						float px = col + (subx + 0.5f) / ss;
-						// advance winding to px
 						while (seg < n && xs[seg] <= px) {
 							winding += dirs[seg];
 							seg++;
@@ -661,15 +768,14 @@ public final class TtfFont {
 						}
 					}
 					if (hits > 0) {
-						int idx = row * w + col;
+						int idxPixel = row * w + col;
 						int add = Math.round(hits * 255f / ss);
-						int val = (alpha[idx] & 0xFF) + Math.round(add / (float) ss);
-						alpha[idx] = (byte) Math.min(255, val);
+						int val = (alpha[idxPixel] & 0xFF) + Math.round(add / (float) ss);
+						alpha[idxPixel] = (byte) Math.min(255, val);
 					}
 				}
 			}
 		}
-		// pack into atlas
 		Page page;
 		int u;
 		int v;
@@ -687,9 +793,8 @@ public final class TtfFont {
 			}
 			page.dirty = true;
 		}
-		int xOff = bx0;
-		int yOff = -by1;
-		return new Glyph(page, u, v, w, h, xOff, yOff, advance, true);
+		int ref = (serial << 8) | page.index;
+		return new Glyph(u, v, w, h, bx0, by0, advance, true, ref);
 	}
 
 	public Glyph glyph(Size sz, int codePoint) {
@@ -701,59 +806,69 @@ public final class TtfFont {
 		return g;
 	}
 
-	/** Returns [penX, quads...] layout in GUI units for the given size. */
-	public float[] layout(String text, float size, float guiScale) {
+	/** Chooses this font or its fallback for the given code point. */
+	private TtfFont ownerFor(int codePoint) {
+		TtfFont f = this;
+		int guard = 0;
+		while (f != null && guard++ < 8) {
+			if (f.hasGlyph(codePoint)) {
+				return f;
+			}
+			f = f.fallback;
+		}
+		return this;
+	}
+
+	/** Lays out text in GUI units for the given text size. y is the top of the line box. */
+	public Layout layout(String text, float size, float guiScale) {
 		if (text == null || text.isEmpty()) {
-			return new float[]{0f};
+			return new Layout(0f, new float[0], new int[0], 0);
 		}
 		float px = Math.max(6f, size * guiScale);
 		int pxKey = Math.round(px);
 		String key = pxKey + "|" + text;
-		float[] cached = layoutCache.get(key);
+		Layout cached = layoutCache.get(key);
 		if (cached != null) {
 			return cached;
 		}
-		Size sz = size(pxKey);
 		float inv = 1f / guiScale;
+		float baselinePx = BASELINE * px;
 		float cursor = 0f;
-		float[] quads = new float[text.length() * 8 + 8];
-		int n = 0;
-		float pen = 0f;
+		float[] quads = new float[text.length() * 8];
+		int[] refs = new int[text.length()];
+		int count = 0;
 		for (int i = 0; i < text.length(); ) {
 			int cp = text.codePointAt(i);
 			i += Character.charCount(cp);
-			Glyph g = glyph(sz, cp);
-			if (g.visible()) {
-				float qx0 = (cursor + g.xOff()) * inv;
-				float qy0 = (g.yOff()) * inv;
-				float qx1 = qx0 + g.w() * inv;
-				float qy1 = qy0 + g.h() * inv;
-				quads[n++] = qx0;
-				quads[n++] = qy0;
-				quads[n++] = qx1;
-				quads[n++] = qy1;
-				quads[n++] = g.u() / (float) PAGE_SIZE;
-				quads[n++] = g.v() / (float) PAGE_SIZE;
-				quads[n++] = (g.u() + g.w()) / (float) PAGE_SIZE;
-				quads[n++] = (g.v() + g.h()) / (float) PAGE_SIZE;
+			TtfFont owner = ownerFor(cp);
+			Size osz = owner.size(pxKey);
+			Glyph g = owner.glyph(osz, cp);
+			if (g.visible && count < refs.length) {
+				float qx0 = (cursor + g.xOff) * inv;
+				float qy0 = (baselinePx + g.yOff) * inv;
+				float qx1 = qx0 + g.w * inv;
+				float qy1 = qy0 + g.h * inv;
+				int o = count * 8;
+				quads[o] = qx0;
+				quads[o + 1] = qy0;
+				quads[o + 2] = qx1;
+				quads[o + 3] = qy1;
+				quads[o + 4] = g.u / (float) PAGE_SIZE;
+				quads[o + 5] = g.v / (float) PAGE_SIZE;
+				quads[o + 6] = (g.u + g.w) / (float) PAGE_SIZE;
+				quads[o + 7] = (g.v + g.h) / (float) PAGE_SIZE;
+				refs[count] = g.ref;
+				count++;
 			}
-			cursor += g.advance();
-			pen += g.advance() * inv;
+			cursor += g.advance;
 		}
-		float[] result = new float[n + 1];
-		result[0] = pen;
-		System.arraycopy(quads, 0, result, 1, n);
+		Layout result = new Layout(cursor * inv, java.util.Arrays.copyOf(quads, count * 8), java.util.Arrays.copyOf(refs, count), count);
 		layoutCache.put(key, result);
 		return result;
 	}
 
 	public float width(String text, float size, float guiScale) {
-		float[] l = layout(text, size, guiScale);
-		return l[0];
-	}
-
-	public Glyph glyphFor(float size, float guiScale, int codePoint) {
-		return glyph(size(Math.max(6f, size * guiScale)), codePoint);
+		return layout(text, size, guiScale).width;
 	}
 
 	public float ascentRatio() {
@@ -764,12 +879,7 @@ public final class TtfFont {
 		return -descender / (float) unitsPerEm;
 	}
 
-	/** Small accessor used by the render state. */
-	public Identifier pageId(Glyph g) {
-		return g.page() != null ? g.page().id : atlasId(0);
-	}
-
-	private static final class LinkedHashMapCache extends java.util.LinkedHashMap<String, float[]> {
+	private static final class LinkedHashMapCache extends java.util.LinkedHashMap<String, Layout> {
 		private final int max;
 
 		LinkedHashMapCache(int max) {
@@ -778,7 +888,7 @@ public final class TtfFont {
 		}
 
 		@Override
-		protected boolean removeEldestEntry(Map.Entry<String, float[]> eldest) {
+		protected boolean removeEldestEntry(Map.Entry<String, Layout> eldest) {
 			return size() > max;
 		}
 	}

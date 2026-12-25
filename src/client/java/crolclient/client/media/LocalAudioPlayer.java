@@ -1,6 +1,14 @@
 package crolclient.client.media;
 
+import com.mojang.blaze3d.audio.Channel;
+import com.mojang.blaze3d.audio.Library;
 import java.io.BufferedInputStream;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,15 +16,17 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
-import javax.sound.sampled.AudioInputStream;
-import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.Clip;
+import javax.sound.sampled.AudioFormat;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.sounds.AudioStream;
+import net.minecraft.client.sounds.ChannelAccess;
+import net.minecraft.client.sounds.JOrbisAudioStream;
 
 /**
- * Local music player: .ogg/.wav files from config/crolclient/music. WAV is decoded with
- * javax.sound when available (desktop JVMs); OGG files are listed and played with a
- * timer-driven progress/lyrics fallback so subtitles always work on Android.
+ * Local music player for .ogg and .wav files in config/crolclient/music. OGG is decoded by
+ * Minecraft's own JOrbis stream and both formats play through Minecraft's OpenAL sound engine
+ * (works on desktop and on Android launchers like Zalith, where javax.sound clips are missing).
  */
 public final class LocalAudioPlayer {
 	private final List<Path> tracks = new ArrayList<>();
@@ -26,8 +36,11 @@ public final class LocalAudioPlayer {
 	private float volume = 0.8f;
 	private double position;
 	private double duration;
-	private Clip clip;
-	private long lastNs = System.nanoTime();
+	private double anchorPos;
+	private long anchorNs = System.nanoTime();
+	private ChannelAccess.ChannelHandle handle;
+	private int generation;
+	private String status = "idle";
 
 	public static Path musicDir() {
 		Path dir = FabricLoader.getInstance().getConfigDir().resolve("crolclient").resolve("music");
@@ -86,7 +99,11 @@ public final class LocalAudioPlayer {
 
 	public void setVolume(float v) {
 		volume = Math.max(0f, Math.min(1f, v));
-		applyVolume();
+		ChannelAccess.ChannelHandle h = handle;
+		if (h != null) {
+			float vol = volume;
+			h.execute(ch -> ch.setVolume(vol));
+		}
 	}
 
 	public double position() {
@@ -97,6 +114,10 @@ public final class LocalAudioPlayer {
 		return duration;
 	}
 
+	public String status() {
+		return status;
+	}
+
 	public void playIndex(int i, boolean autoPlay) {
 		if (tracks.isEmpty()) {
 			refresh();
@@ -104,10 +125,11 @@ public final class LocalAudioPlayer {
 		if (tracks.isEmpty()) {
 			index = -1;
 			playing = false;
+			status = "no files in config/crolclient/music";
 			return;
 		}
 		index = Math.floorMod(i, tracks.size());
-		load(current(), autoPlay);
+		load(current(), autoPlay, 0.0);
 	}
 
 	public void next() {
@@ -132,22 +154,31 @@ public final class LocalAudioPlayer {
 				return;
 			}
 		}
-		playing = true;
-		if (clip != null) {
-			try {
-				clip.start();
-			} catch (Throwable ignored) {
-			}
+		if (handle == null) {
+			load(current(), true, position);
+			return;
 		}
+		anchorNs = System.nanoTime();
+		anchorPos = position;
+		playing = true;
+		ChannelAccess.ChannelHandle h = handle;
+		h.execute(ch -> {
+			if (position <= 0.001) {
+				ch.play();
+			} else {
+				ch.unpause();
+			}
+		});
 	}
 
 	public void pause() {
+		if (playing) {
+			position = anchorPos + (System.nanoTime() - anchorNs) / 1e9;
+		}
 		playing = false;
-		if (clip != null) {
-			try {
-				clip.stop();
-			} catch (Throwable ignored) {
-			}
+		ChannelAccess.ChannelHandle h = handle;
+		if (h != null) {
+			h.execute(Channel::pause);
 		}
 	}
 
@@ -160,98 +191,129 @@ public final class LocalAudioPlayer {
 	}
 
 	public void seek(double seconds) {
-		position = Math.max(0, duration > 0 ? Math.min(duration, seconds) : seconds);
-		if (clip != null) {
-			try {
-				clip.setMicrosecondPosition((long) (position * 1_000_000.0));
-			} catch (Throwable ignored) {
-			}
+		double target = Math.max(0, duration > 0 ? Math.min(duration, seconds) : seconds);
+		if (current() == null) {
+			position = target;
+			anchorPos = target;
+			anchorNs = System.nanoTime();
+			return;
 		}
+		load(current(), playing, target);
 	}
 
 	public void restart() {
 		seek(0);
 	}
 
-	private void load(Path path, boolean autoPlay) {
-		closeClip();
-		position = 0;
+	private void load(Path path, boolean autoPlay, double startPos) {
+		generation++;
+		releaseHandle();
+		position = Math.max(0, startPos);
+		anchorPos = position;
+		anchorNs = System.nanoTime();
 		duration = 0;
 		playing = autoPlay;
 		if (path == null) {
 			return;
 		}
-		String name = path.getFileName().toString();
-		if (name.toLowerCase(Locale.ROOT).endsWith(".wav")) {
-			try (AudioInputStream in = AudioSystem.getAudioInputStream(new BufferedInputStream(Files.newInputStream(path)))) {
-				float rate = in.getFormat().getFrameRate();
-				long frames = in.getFrameLength();
-				if (rate > 0 && frames > 0) {
-					duration = frames / rate;
-				}
-				clip = AudioSystem.getClip();
-				clip.open(in);
-				applyVolume();
-				if (autoPlay) {
-					clip.start();
-				}
-			} catch (Throwable ignored) {
-				closeClip();
+		AudioStream stream;
+		double fileDuration = 0;
+		try {
+			stream = openStream(path);
+			if (stream == null) {
+				playing = false;
+				status = "unsupported file: " + path.getFileName();
+				return;
 			}
+			fileDuration = durationOf(path, stream);
+		} catch (Throwable t) {
+			playing = false;
+			status = "cannot open " + path.getFileName() + ": " + t.getClass().getSimpleName();
+			return;
 		}
-		if (duration <= 0) {
-			try {
-				long bytes = Files.size(path);
-				// rough estimate for Vorbis ~128 kbit/s so progress bars still move
-				duration = Math.max(20.0, bytes * 8.0 / 128_000.0);
-			} catch (Exception ignored) {
-				duration = 0;
-			}
-		}
-		lastNs = System.nanoTime();
+		duration = fileDuration > 0.1 ? fileDuration : 0;
+		status = "playing " + path.getFileName();
+		startChannel(stream, autoPlay);
 	}
 
-	private void applyVolume() {
-		if (clip != null) {
-			try {
-				var ctrl = clip.getControl(javax.sound.sampled.FloatControl.Type.MASTER_GAIN);
-				if (ctrl instanceof javax.sound.sampled.FloatControl fc) {
-					float db = volume <= 0.001f ? fc.getMinimum() : (float) (20.0 * Math.log10(volume));
-					fc.setValue(Math.max(fc.getMinimum(), Math.min(fc.getMaximum(), db)));
+	private void startChannel(AudioStream stream, boolean startPlaying) {
+		ChannelAccess access = access();
+		if (access == null) {
+			// Sound engine not ready: keep the timer running so the UI still works.
+			status = "sound engine unavailable";
+			return;
+		}
+		int gen = generation;
+		access.createHandle(Library.Pool.STREAMING).thenAccept(h -> {
+			if (gen != generation) {
+				h.release();
+				closeQuietly(stream);
+				return;
+			}
+			handle = h;
+			float vol = volume;
+			h.execute(ch -> {
+				ch.disableAttenuation();
+				ch.setRelative(true);
+				ch.setPitch(1f);
+				ch.setVolume(vol);
+				ch.setLooping(false);
+				ch.attachBufferStream(stream);
+				if (startPlaying) {
+					ch.play();
 				}
+			});
+		}).exceptionally(t -> {
+			status = "audio error: " + (t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage());
+			return null;
+		});
+	}
+
+	private void replay() {
+		Path path = current();
+		if (path == null) {
+			return;
+		}
+		generation++;
+		releaseHandle();
+		anchorPos = 0;
+		position = 0;
+		anchorNs = System.nanoTime();
+		try {
+			AudioStream stream = openStream(path);
+			if (stream != null) {
+				startChannel(stream, playing);
+			}
+		} catch (Throwable ignored) {
+		}
+	}
+
+	private void releaseHandle() {
+		ChannelAccess.ChannelHandle h = handle;
+		handle = null;
+		if (h != null) {
+			try {
+				h.execute(Channel::stop);
+			} catch (Throwable ignored) {
+			}
+			try {
+				h.release();
 			} catch (Throwable ignored) {
 			}
 		}
 	}
 
 	public void closeClip() {
-		if (clip != null) {
-			try {
-				clip.stop();
-				clip.close();
-			} catch (Throwable ignored) {
-			}
-			clip = null;
-		}
+		generation++;
+		releaseHandle();
 	}
 
 	public void tick(float dt) {
-		long now = System.nanoTime();
 		if (playing) {
-			if (clip != null && clip.isRunning()) {
-				position = clip.getMicrosecondPosition() / 1_000_000.0;
-			} else if (clip == null) {
-				position += dt;
-			}
+			position = anchorPos + (System.nanoTime() - anchorNs) / 1e9;
 			if (duration > 0 && position >= duration) {
 				if (loop) {
-					restart();
-					if (clip != null) {
-						try {
-							clip.start();
-						} catch (Throwable ignored) {
-						}
-					}
+					replay();
 				} else if (!tracks.isEmpty()) {
 					next();
 				} else {
@@ -260,6 +322,203 @@ public final class LocalAudioPlayer {
 				}
 			}
 		}
-		lastNs = now;
+	}
+
+	private static ChannelAccess access() {
+		try {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc == null || mc.getSoundManager() == null) {
+				return null;
+			}
+			return mc.getSoundManager().soundEngine.channelAccess;
+		} catch (Throwable ignored) {
+			return null;
+		}
+	}
+
+	private static AudioStream openStream(Path path) throws IOException {
+		String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+		if (name.endsWith(".wav")) {
+			return WavAudioStream.open(path);
+		}
+		if (name.endsWith(".ogg")) {
+			return new JOrbisAudioStream(new BufferedInputStream(Files.newInputStream(path)));
+		}
+		return null;
+	}
+
+	private static double durationOf(Path path, AudioStream stream) {
+		try {
+			String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+			AudioFormat fmt = stream.getFormat();
+			double rate = fmt != null && fmt.getFrameRate() > 0 ? fmt.getFrameRate() : 44100.0;
+			if (name.endsWith(".ogg")) {
+				long granule = oggGranule(path);
+				if (granule > 0) {
+					return granule / rate;
+				}
+			}
+			if (stream instanceof WavAudioStream wav && wav.durationSeconds() > 0) {
+				return wav.durationSeconds();
+			}
+			long bytes = Files.size(path);
+			return Math.max(1.0, bytes * 8.0 / 128_000.0);
+		} catch (Throwable ignored) {
+			return 0;
+		}
+	}
+
+	/** Last Ogg page granule position = total PCM samples. */
+	private static long oggGranule(Path path) {
+		try (RandomAccessFile raf = new RandomAccessFile(path.toFile(), "r")) {
+			long len = raf.length();
+			int tail = (int) Math.min(len, 131072);
+			byte[] buf = new byte[tail];
+			raf.seek(len - tail);
+			raf.readFully(buf);
+			for (int i = tail - 4; i >= 0; i--) {
+				if (buf[i] == 'O' && buf[i + 1] == 'g' && buf[i + 2] == 'g' && buf[i + 3] == 'S' && i + 14 <= tail) {
+					long granule = ByteBuffer.wrap(buf, i + 6, 8).order(ByteOrder.LITTLE_ENDIAN).getLong();
+					if (granule > 0 && granule != -1L) {
+						return granule;
+					}
+				}
+			}
+		} catch (Throwable ignored) {
+		}
+		return 0;
+	}
+
+	private static void closeQuietly(AudioStream stream) {
+		try {
+			stream.close();
+		} catch (Throwable ignored) {
+		}
+	}
+
+	/** Minimal PCM WAV reader that feeds 16-bit (or 8/24/32-bit) PCM to the sound engine. */
+	static final class WavAudioStream implements AudioStream {
+		private final FileInputStream in;
+		private final AudioFormat format;
+		private final long dataSize;
+		private final long frameSize;
+		private long remaining;
+
+		private WavAudioStream(FileInputStream in, AudioFormat format, long dataSize) {
+			this.in = in;
+			this.format = format;
+			this.dataSize = dataSize;
+			this.frameSize = Math.max(1, format.getFrameSize());
+			this.remaining = dataSize;
+		}
+
+		static WavAudioStream open(Path path) throws IOException {
+			RandomAccessFile raf = new RandomAccessFile(path.toFile(), "r");
+			try {
+				byte[] riff = new byte[12];
+				raf.readFully(riff);
+				if (riff[0] != 'R' || riff[1] != 'I' || riff[2] != 'F' || riff[3] != 'F') {
+					throw new IOException("not a WAV file");
+				}
+				int fmtTag = 1;
+				int channels = 2;
+				int rate = 44100;
+				int bits = 16;
+				long dataStart = -1;
+				long dataSize = -1;
+				byte[] hdr = new byte[8];
+				while (raf.getFilePointer() + 8 <= raf.length()) {
+					raf.readFully(hdr);
+					String id = new String(hdr, 0, 4, java.nio.charset.StandardCharsets.US_ASCII);
+					long size = Integer.toUnsignedLong(ByteBuffer.wrap(hdr, 4, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
+					long chunkStart = raf.getFilePointer();
+					if (id.equals("fmt ")) {
+						int n = (int) Math.min(size, 40);
+						byte[] fmt = new byte[n];
+						raf.readFully(fmt);
+						fmtTag = ByteBuffer.wrap(fmt, 0, 2).order(ByteOrder.LITTLE_ENDIAN).getShort() & 0xFFFF;
+						channels = ByteBuffer.wrap(fmt, 2, 2).order(ByteOrder.LITTLE_ENDIAN).getShort() & 0xFFFF;
+						rate = ByteBuffer.wrap(fmt, 4, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
+						bits = ByteBuffer.wrap(fmt, 14, 2).order(ByteOrder.LITTLE_ENDIAN).getShort() & 0xFFFF;
+						if (fmtTag == 0xFFFE && n >= 26) {
+							fmtTag = ByteBuffer.wrap(fmt, 24, 2).order(ByteOrder.LITTLE_ENDIAN).getShort() & 0xFFFF;
+						}
+						raf.seek(chunkStart + size + (size & 1));
+					} else if (id.equals("data")) {
+						dataStart = chunkStart;
+						dataSize = size > 0 && chunkStart + size <= raf.length() ? size : raf.length() - chunkStart;
+						break;
+					} else {
+						raf.seek(chunkStart + size + (size & 1));
+					}
+				}
+				if (dataStart < 0 || dataSize <= 0) {
+					throw new IOException("WAV data chunk missing");
+				}
+				if (fmtTag != 1) {
+					throw new IOException("WAV is not PCM (format " + fmtTag + ")");
+				}
+				if (channels < 1) {
+					channels = 1;
+				}
+				if (bits != 8 && bits != 16 && bits != 24 && bits != 32) {
+					bits = 16;
+				}
+				if (rate <= 0) {
+					rate = 44100;
+				}
+				FileInputStream in = new FileInputStream(path.toFile());
+				long skip = dataStart;
+				while (skip > 0) {
+					long s = in.skip(skip);
+					if (s <= 0) {
+						break;
+					}
+					skip -= s;
+				}
+				AudioFormat format = new AudioFormat(rate, bits, channels, bits != 8, false);
+				return new WavAudioStream(in, format, dataSize);
+			} finally {
+				raf.close();
+			}
+		}
+
+		@Override
+		public AudioFormat getFormat() {
+			return format;
+		}
+
+		double durationSeconds() {
+			return dataSize / (double) frameSize / format.getFrameRate();
+		}
+
+		@Override
+		public ByteBuffer read(int byteCount) throws IOException {
+			if (remaining <= 0 || byteCount <= 0) {
+				return ByteBuffer.allocate(0);
+			}
+			int want = (int) Math.min(Math.min(byteCount, remaining), 1 << 16);
+			byte[] buf = new byte[want];
+			int got = 0;
+			while (got < want) {
+				int n = in.read(buf, got, want - got);
+				if (n < 0) {
+					break;
+				}
+				got += n;
+			}
+			if (got <= 0) {
+				remaining = 0;
+				return ByteBuffer.allocate(0);
+			}
+			remaining -= got;
+			return ByteBuffer.wrap(buf, 0, got);
+		}
+
+		@Override
+		public void close() throws IOException {
+			remaining = 0;
+			in.close();
+		}
 	}
 }
