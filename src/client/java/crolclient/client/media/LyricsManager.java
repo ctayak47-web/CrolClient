@@ -155,7 +155,47 @@ public final class LyricsManager {
 		});
 	}
 
+	/** Looks up lyrics for a local file by its name and saves synced ones next to it as .lrc. */
+	public static void autoFetch(Path audio) {
+		String file = audio.getFileName().toString();
+		int dot = file.lastIndexOf('.');
+		String base = dot > 0 ? file.substring(0, dot) : file;
+		String[] meta = parseName(base);
+		fetch(meta[0], meta[1], audio.resolveSibling(base + ".lrc"));
+	}
+
+	/** "Face_-_Song__speed_up_" -> {"Face", "Song"} */
+	static String[] parseName(String base) {
+		String s = base.replaceAll("[_\\s]+", " ").trim();
+		s = s.replaceAll("(?i)[\\s(\\[]*(speed ?up|sped ?up|slowed|reverb|nightcore)[\\s)\\]]*$", "").trim();
+		int sep = s.indexOf(" - ");
+		if (sep < 0) return new String[] {"", s};
+		return new String[] {s.substring(0, sep).trim(), s.substring(sep + 3).trim()};
+	}
+
+	/** Drops lyrics of the previous track and restarts the sync timer. */
+	public static void resetForTrack() {
+		IO.execute(() -> {
+			lines = List.of();
+			status = "Idle";
+			durationMs = 180_000L;
+		});
+		restartTimer();
+	}
+
 	public static void fetchFromLrclib(String artist, String track) {
+		fetch(artist, track, null);
+	}
+
+	private static void save(Path target, String synced) {
+		if (target == null || Files.exists(target)) return;
+		try {
+			Files.writeString(target, synced, StandardCharsets.UTF_8);
+		} catch (IOException ignored) {
+		}
+	}
+
+	private static void fetch(String artist, String track, Path saveTo) {
 		setTrackMeta(artist, track);
 		if (currentTrack.isEmpty()) {
 			status = "Enter track";
@@ -170,8 +210,10 @@ public final class LyricsManager {
 				String key = sanitize(a + "_" + t) + ".lrc";
 				Path cached = CACHE_DIR.resolve(key);
 				if (Files.exists(cached)) {
-					List<LyricLine> parsed = parseLrc(Files.readString(cached, StandardCharsets.UTF_8));
+					String stored = Files.readString(cached, StandardCharsets.UTF_8);
+					List<LyricLine> parsed = parseLrc(stored);
 					if (!parsed.isEmpty()) {
+						save(saveTo, stored);
 						lines = parsed;
 						durationMs = Math.max(60_000L, parsed.get(parsed.size() - 1).timeMs() + 5000L);
 						status = "Cached (" + parsed.size() + ")";
@@ -227,6 +269,7 @@ public final class LyricsManager {
 				}
 				if (!synced.isEmpty()) {
 					Files.writeString(cached, synced, StandardCharsets.UTF_8);
+					save(saveTo, synced);
 					List<LyricLine> parsed = parseLrc(synced);
 					lines = parsed;
 					status = "LRCLIB Auto (" + parsed.size() + ")";

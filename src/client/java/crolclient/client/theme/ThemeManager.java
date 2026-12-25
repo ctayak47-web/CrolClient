@@ -86,6 +86,7 @@ public final class ThemeManager {
 
 	public static int glassRgb() { return preset.glassRgb; }
 	public static int accentStartRgb() { return accentStartRgb; }
+	public static int accentRgb() { return accentStartRgb; }
 	public static int accentEndRgb() { return accentEndRgb; }
 	public static int accentHoverRgb() { return accentEndRgb; }
 	public static int textPrimary() { return 0xFF000000 | preset.textPrimary; }

@@ -31,7 +31,7 @@ public final class Breadcrumbs extends Module {
 		Vec3 cur = mc.player.position().add(0, 0.08, 0);
 		if (POINTS.isEmpty() || POINTS.get(POINTS.size() - 1).distanceToSqr(cur) > 0.28) {
 			POINTS.add(cur);
-			int limit = (int) maxPoints.get();
+			int limit = maxPoints.getInt();
 			while (POINTS.size() > limit) POINTS.remove(0);
 		}
 	}

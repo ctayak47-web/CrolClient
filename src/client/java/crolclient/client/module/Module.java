@@ -33,6 +33,12 @@ public abstract class Module {
 		this.toggleAnim = this.enabled ? 1f : 0f;
 	}
 
+	protected Module(String name, String description, Category category, boolean enabled) {
+		this(name, description, category);
+		this.enabled = enabled;
+		this.toggleAnim = enabled ? 1f : 0f;
+	}
+
 	protected boolean defaultEnabled() {
 		return false;
 	}

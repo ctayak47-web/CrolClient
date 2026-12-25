@@ -34,6 +34,12 @@ public class ClickGuiScreen extends Screen {
 	private final Screen parent;
 	private static final Identifier CROL_ICON = Identifier.fromNamespaceAndPath("crolclient", "textures/ui/crol_icon.png");
 	private Category activeCategory = Category.HUD;
+	private int catalogPage;
+	private int wpFocus;
+	private String wpNameInput = "";
+	private String wpXInput = "";
+	private String wpYInput = "";
+	private String wpZInput = "";
 	private String searchQuery = "";
 	private boolean searchFocused;
 	private String artistInput = "";

@@ -17,6 +17,6 @@ public final class LockSlot extends Module {
 	}
 
 	public boolean isLocked(int hotbarIndex) {
-		return enabled && hotbarIndex == (int) slot.get() - 1;
+		return enabled && hotbarIndex == slot.getInt() - 1;
 	}
 }

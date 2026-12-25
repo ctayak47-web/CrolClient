@@ -150,7 +150,7 @@ public class CrolMusicScreen extends Screen {
 
 		// --- CENTER: Spotify Now Playing Card ---
 		CrolDraw.card(g, centerX, bodyY, centerW, bodyH, 12f, false, 0f, eased);
-		float artSize = Math.min(116f, centerW - 56f, bodyH * 0.44f);
+		float artSize = Math.min(116f, Math.min(centerW - 56f, bodyH * 0.44f));
 		float artX = centerX + (centerW - artSize) * 0.5f;
 		float artY = bodyY + 18f;
 

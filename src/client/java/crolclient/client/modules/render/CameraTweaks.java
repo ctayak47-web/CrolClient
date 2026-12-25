@@ -30,7 +30,7 @@ public final class CameraTweaks extends Module {
 	}
 
 	public int overrideFov(int vanilla) {
-		return enabled && customFov.isEnabled() ? (int) fov.get() : vanilla;
+		return enabled && customFov.isEnabled() ? fov.getInt() : vanilla;
 	}
 
 	public float dynamicFovFactor(float vanilla) {

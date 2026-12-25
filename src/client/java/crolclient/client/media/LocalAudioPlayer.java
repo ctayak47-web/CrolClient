@@ -108,13 +108,16 @@ public final class LocalAudioPlayer {
 		if (index < 0 || index >= PLAYLIST.size()) return;
 		Path file = PLAYLIST.get(index);
 		trackName = stripExt(file.getFileName().toString());
-		LyricsManager.setTrackMeta("", trackName);
+		String[] meta = LyricsManager.parseName(trackName);
+		LyricsManager.setTrackMeta(meta[0], meta[1]);
+		LyricsManager.resetForTrack();
 
 		// Look for sidecar .lrc or .srt
 		Path lrc = file.resolveSibling(trackName + ".lrc");
 		Path srt = file.resolveSibling(trackName + ".srt");
 		if (Files.exists(lrc)) LyricsManager.loadLocalLyrics(lrc);
 		else if (Files.exists(srt)) LyricsManager.loadLocalLyrics(srt);
+		else LyricsManager.autoFetch(file);
 
 		IO.execute(() -> {
 			try {
