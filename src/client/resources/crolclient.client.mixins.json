@@ -21,7 +21,8 @@
 		"CheckboxMixin",
 		"ScreenMixin",
 		"TooltipRenderUtilMixin",
-		"AbstractClientPlayerMixin"
+		"AbstractClientPlayerMixin",
+		"SoundLibraryMixin"
 	],
 	"injectors": {
 		"defaultRequire": 0
