@@ -1,5 +1,6 @@
 package crolclient.client.mixin;
 
+import crolclient.client.gui.CrolLockScreen;
 import crolclient.client.gui.CrolPauseScreen;
 import crolclient.client.gui.CrolTitleScreen;
 import crolclient.client.modules.render.FakePlayer;
@@ -28,7 +29,11 @@ public abstract class MinecraftClientMixin {
 	private void crolclient$replaceScreens(Screen screen, CallbackInfo ci) {
 		Minecraft self = (Minecraft) (Object) this;
 		if (screen instanceof TitleScreen && !(screen instanceof CrolTitleScreen)) {
-			self.setScreen(new CrolTitleScreen());
+			if (!CrolLockScreen.isUnlocked()) {
+				self.setScreen(new CrolLockScreen());
+			} else {
+				self.setScreen(new CrolTitleScreen());
+			}
 			ci.cancel();
 		} else if (screen instanceof PauseScreen) {
 			self.setScreen(new CrolPauseScreen());

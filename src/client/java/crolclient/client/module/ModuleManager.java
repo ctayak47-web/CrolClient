@@ -58,6 +58,7 @@ public final class ModuleManager {
 		register(new TimeChanger());
 		register(new ItemPhysics());
 		register(new BlockOutline());
+		register(new Snowfall());
 
 		// COSMETICS (5)
 		register(new ChinaHat());

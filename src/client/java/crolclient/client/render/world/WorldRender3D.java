@@ -14,6 +14,7 @@ import crolclient.client.modules.render.Predictions;
 import crolclient.client.modules.render.TargetESP;
 import crolclient.client.modules.render.Trails;
 import crolclient.client.modules.world.BlockOutline;
+import crolclient.client.modules.world.Snowfall;
 import crolclient.client.render.CrolDraw;
 import crolclient.client.waypoints.WaypointManager;
 import java.util.ArrayList;
@@ -56,6 +57,7 @@ public final class WorldRender3D {
 		Trails tr = Trails.instance();
 		TargetESP esp = TargetESP.instance();
 		BlockOutline bo = BlockOutline.instance();
+		Snowfall snow = Snowfall.instance();
 		Predictions pred = Predictions.instance();
 		HitBubbles hb = HitBubbles.instance();
 		Breadcrumbs bc = Breadcrumbs.instance();
@@ -82,6 +84,7 @@ public final class WorldRender3D {
 
 		try {
 			if (bo != null && bo.enabled) renderBlockOutline(pose, buffers, bo, mc, camPos);
+			if (snow != null && snow.enabled) renderSnowfall(pose, buffers, snow, cam, camPos);
 			if (jc != null && jc.enabled) renderJumpCircles(pose, buffers, jc, camPos);
 			if (tr != null && tr.enabled) renderTrails(pose, buffers, tr, cam, camPos);
 			if (bc != null && bc.enabled) renderBreadcrumbs(pose, buffers, bc, camPos);
@@ -147,7 +150,62 @@ public final class WorldRender3D {
 		Matrix4f mat = pose.last().pose();
 		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
 
-		if ("Halo".equals(style)) {
+				if ("Santa".equals(style)) {
+			pose.mulPose(Axis.YP.rotationDegrees(-mc.player.getYRot()));
+			Matrix4f sm = pose.last().pose();
+			VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
+			int segs = 24;
+			float baseR = Math.max(0.32f, r * 0.62f);
+			int furCol = CrolDraw.withAlpha(0xF7FBFF, Math.min(1f, alpha + 0.12f));
+			int furShade = CrolDraw.withAlpha(0xD8E2EC, Math.min(1f, alpha + 0.08f));
+			int redBase = CrolDraw.withAlpha(0xD92332, alpha);
+			int redTip = CrolDraw.withAlpha(0xFF4252, alpha);
+
+			// 1) Fluffy white fur rim band (3D cylinder ring)
+			float bandH = 0.095f;
+			for (int i = 0; i < segs; i++) {
+				double a0 = (Math.PI * 2.0 * i) / segs;
+				double a1 = (Math.PI * 2.0 * (i + 1)) / segs;
+				float x0 = (float) Math.cos(a0) * baseR, z0 = (float) Math.sin(a0) * baseR;
+				float x1 = (float) Math.cos(a1) * baseR, z1 = (float) Math.sin(a1) * baseR;
+				quad(faces, sm, x0, -0.02f, z0, furShade, x1, -0.02f, z1, furShade, x1, bandH, z1, furCol, x0, bandH, z0, furCol);
+			}
+
+			// 2) Curved drooping crimson-red 3D cone (stacked tapering quad rings)
+			int layers = 6;
+			float prevR = baseR * 0.94f, prevY = bandH - 0.01f, prevZ = 0f;
+			for (int l = 1; l <= layers; l++) {
+				float f = l / (float) layers;
+				float nextR = baseR * 0.94f * (1.0f - f * 0.92f);
+				float nextY = bandH + h * 1.45f * (float) Math.sin(f * Math.PI * 0.56);
+				float nextZ = -f * f * 0.42f; // droops gracefully backward
+				int c0 = CrolDraw.lerpColor(redBase, redTip, (l - 1) / (float) layers);
+				int c1 = CrolDraw.lerpColor(redBase, redTip, f);
+				for (int i = 0; i < segs; i++) {
+					double a0 = (Math.PI * 2.0 * i) / segs;
+					double a1 = (Math.PI * 2.0 * (i + 1)) / segs;
+					float cx0 = (float) Math.cos(a0), sz0 = (float) Math.sin(a0);
+					float cx1 = (float) Math.cos(a1), sz1 = (float) Math.sin(a1);
+					quad(faces, sm,
+						cx0 * prevR, prevY, sz0 * prevR + prevZ, c0,
+						cx1 * prevR, prevY, sz1 * prevR + prevZ, c0,
+						cx1 * nextR, nextY, sz1 * nextR + nextZ, c1,
+						cx0 * nextR, nextY, sz0 * nextR + nextZ, c1);
+				}
+				prevR = nextR; prevY = nextY; prevZ = nextZ;
+			}
+
+			// 3) Fluffy white 3D pom-pom cube/octahedron at drooping tip
+			float pr = 0.078f;
+			float py0 = prevY - pr, py1 = prevY + pr;
+			float pz0 = prevZ - pr, pz1 = prevZ + pr;
+			quad(faces, sm, -pr, py0, pz0, furShade, pr, py0, pz0, furShade, pr, py1, pz0, furCol, -pr, py1, pz0, furCol);
+			quad(faces, sm, -pr, py0, pz1, furShade, -pr, py1, pz1, furCol, pr, py1, pz1, furCol, pr, py0, pz1, furShade);
+			quad(faces, sm, -pr, py0, pz0, furShade, -pr, py1, pz0, furCol, -pr, py1, pz1, furCol, -pr, py0, pz1, furShade);
+			quad(faces, sm, pr, py0, pz0, furShade, pr, py0, pz1, furShade, pr, py1, pz1, furCol, pr, py1, pz0, furCol);
+			quad(faces, sm, -pr, py1, pz0, furCol, pr, py1, pz0, furCol, pr, py1, pz1, furCol, -pr, py1, pz1, furCol);
+			quad(faces, sm, -pr, py0, pz0, furShade, -pr, py0, pz1, furShade, pr, py0, pz1, furShade, pr, py0, pz0, furShade);
+		} else if ("Halo".equals(style)) {
 			float y = 0.22f + 0.03f * (float) Math.sin(phase * 2.5f);
 			int bright = CrolDraw.withAlpha(CrolDraw.lerpColor(0xFF000000 | rgb, 0xFFFFFFFF, 0.45f), alpha);
 			int clear = CrolDraw.withAlpha(rgb, 0.0f);
@@ -479,5 +537,61 @@ public final class WorldRender3D {
 			quad(glow, mat, x0, y, z0, edge, x0 + e, y, z0, edge, x0 + e, y, z1, edge, x0, y, z1, edge);
 			quad(glow, mat, x1 - e, y, z0, edge, x1, y, z0, edge, x1, y, z1, edge, x1 - e, y, z1, edge);
 		}
+	}
+
+	private static void renderSnowfall(PoseStack pose, MultiBufferSource.BufferSource buffers,
+			Snowfall snow, Camera cam, Vec3 camPos) {
+		int count = Math.max(20, Math.min(240, (int) Math.round(snow.density.get())));
+		float speed = snow.speed.getFloat();
+		float sz = snow.size.getFloat();
+		float wind = snow.wind.getFloat();
+		int rgb = snow.color.getRgb();
+		double t = System.currentTimeMillis() * 0.001;
+
+		double yawRad = Math.toRadians(cam.yRot());
+		float rx = (float) Math.cos(yawRad);
+		float rz = (float) Math.sin(yawRad);
+
+		double spanXZ = 18.0;
+		double spanY = 14.0;
+		Matrix4f mat = pose.last().pose();
+		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
+
+		for (int i = 0; i < count; i++) {
+			double seed = i * 12.9898;
+			double h1 = frac(Math.sin(seed + 1.23) * 43758.5453);
+			double h2 = frac(Math.sin(seed + 4.56) * 43758.5453);
+			double h3 = frac(Math.sin(seed + 7.89) * 43758.5453);
+
+			double worldX = camPos.x + (h1 - 0.5) * spanXZ + Math.sin(t * (0.8 + h3) + i) * wind * 2.2;
+			double worldZ = camPos.z + (h2 - 0.5) * spanXZ + Math.cos(t * (0.7 + h1) + i) * wind * 1.6;
+			double fallOffset = ((t * speed * (0.85 + h3 * 0.55) + h2 * spanY) % spanY);
+			double worldY = camPos.y + spanY * 0.5 - fallOffset;
+
+			// Wrap cleanly around player camera box
+			double dx = wrap(worldX - camPos.x, spanXZ);
+			double dy = worldY - camPos.y;
+			double dz = wrap(worldZ - camPos.z, spanXZ);
+
+			float fadeY = (float) Math.max(0.0, Math.min(1.0, (spanY * 0.5 - Math.abs(dy)) / 2.2));
+			int col = CrolDraw.withAlpha(rgb, (0.48f + (float) h3 * 0.38f) * fadeY);
+			float s = sz * (0.75f + (float) h1 * 0.65f);
+
+			float cx = (float) dx, cy = (float) dy, cz = (float) dz;
+			float ux = rx * s, uz = rz * s;
+			quad(glow, mat,
+				cx - ux, cy - s, cz - uz, col,
+				cx + ux, cy - s, cz + uz, col,
+				cx + ux, cy + s, cz + uz, col,
+				cx - ux, cy + s, cz - uz, col);
+		}
+	}
+
+	private static double frac(double v) { return v - Math.floor(v); }
+	private static double wrap(double v, double span) {
+		double half = span * 0.5;
+		while (v > half) v -= span;
+		while (v < -half) v += span;
+		return v;
 	}
 }

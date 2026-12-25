@@ -15,7 +15,12 @@
 		"ItemInHandRendererMixin",
 		"LightTextureMixin",
 		"MinecraftClientMixin",
-		"ItemEntityRendererMixin"
+		"ItemEntityRendererMixin",
+		"AbstractButtonMixin",
+		"AbstractSliderButtonMixin",
+		"CheckboxMixin",
+		"ScreenMixin",
+		"TooltipRenderUtilMixin"
 	],
 	"injectors": {
 		"defaultRequire": 0

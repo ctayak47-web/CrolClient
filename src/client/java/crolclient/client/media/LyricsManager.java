@@ -187,25 +187,69 @@ public final class LyricsManager {
 					.GET()
 					.build();
 				HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-				if (resp.statusCode() != 200) {
-					status = "Not found (" + resp.statusCode() + ")";
-					lines = List.of();
-					return;
+				String synced = "";
+				String plain = "";
+				if (resp.statusCode() == 200) {
+					JsonObject obj = JsonParser.parseString(resp.body()).getAsJsonObject();
+					synced = obj.has("syncedLyrics") && !obj.get("syncedLyrics").isJsonNull() ? obj.get("syncedLyrics").getAsString() : "";
+					plain = obj.has("plainLyrics") && !obj.get("plainLyrics").isJsonNull() ? obj.get("plainLyrics").getAsString() : "";
+					if (obj.has("duration") && !obj.get("duration").isJsonNull()) {
+						durationMs = Math.max(10_000L, Math.round(obj.get("duration").getAsDouble() * 1000.0));
+					}
 				}
-				JsonObject obj = JsonParser.parseString(resp.body()).getAsJsonObject();
-				String synced = obj.has("syncedLyrics") && !obj.get("syncedLyrics").isJsonNull() ? obj.get("syncedLyrics").getAsString() : "";
-				if (obj.has("duration") && !obj.get("duration").isJsonNull()) {
-					durationMs = Math.max(10_000L, Math.round(obj.get("duration").getAsDouble() * 1000.0));
-				}
+				// Automatic fallback search on lrclib.net when exact artist/track lookup misses
 				if (synced.isEmpty()) {
-					status = "No synced lyrics";
-					lines = List.of();
+					String q = (a.isEmpty() ? "" : a + " ") + t;
+					String searchUrl = "https://lrclib.net/api/search?q=" + URLEncoder.encode(q.trim(), StandardCharsets.UTF_8);
+					HttpRequest sReq = HttpRequest.newBuilder(URI.create(searchUrl))
+						.timeout(Duration.ofSeconds(8))
+						.header("User-Agent", "CrolClient/1.0.0 (Minecraft Fabric)")
+						.GET()
+						.build();
+					HttpResponse<String> sResp = HTTP.send(sReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+					if (sResp.statusCode() == 200) {
+						com.google.gson.JsonArray arr = JsonParser.parseString(sResp.body()).getAsJsonArray();
+						for (com.google.gson.JsonElement el : arr) {
+							JsonObject obj = el.getAsJsonObject();
+							String candSync = obj.has("syncedLyrics") && !obj.get("syncedLyrics").isJsonNull() ? obj.get("syncedLyrics").getAsString() : "";
+							String candPlain = obj.has("plainLyrics") && !obj.get("plainLyrics").isJsonNull() ? obj.get("plainLyrics").getAsString() : "";
+							if (!candSync.isEmpty()) {
+								synced = candSync;
+								if (obj.has("duration") && !obj.get("duration").isJsonNull()) {
+									durationMs = Math.max(10_000L, Math.round(obj.get("duration").getAsDouble() * 1000.0));
+								}
+								break;
+							} else if (plain.isEmpty() && !candPlain.isEmpty()) {
+								plain = candPlain;
+							}
+						}
+					}
+				}
+				if (!synced.isEmpty()) {
+					Files.writeString(cached, synced, StandardCharsets.UTF_8);
+					List<LyricLine> parsed = parseLrc(synced);
+					lines = parsed;
+					status = "LRCLIB Auto (" + parsed.size() + ")";
 					return;
 				}
-				Files.writeString(cached, synced, StandardCharsets.UTF_8);
-				List<LyricLine> parsed = parseLrc(synced);
-				lines = parsed;
-				status = "LRCLIB (" + parsed.size() + ")";
+				if (!plain.isEmpty()) {
+					List<LyricLine> auto = new ArrayList<>();
+					String[] rawLines = plain.split("\\R");
+					List<String> clean = new ArrayList<>();
+					for (String rl : rawLines) {
+						String tr = rl.trim();
+						if (!tr.isEmpty()) clean.add(tr);
+					}
+					long step = Math.max(2500L, durationMs / Math.max(1, clean.size()));
+					for (int i = 0; i < clean.size(); i++) {
+						auto.add(new LyricLine(i * step, clean.get(i)));
+					}
+					lines = auto;
+					status = "Plain Auto (" + auto.size() + ")";
+					return;
+				}
+				status = "No lyrics found";
+				lines = List.of();
 			} catch (Throwable e) {
 				status = "Offline / error";
 			}

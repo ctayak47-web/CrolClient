@@ -6,6 +6,7 @@ import crolclient.client.audio.SoundManager;
 import crolclient.client.config.ConfigManager;
 import crolclient.client.media.LocalAudioPlayer;
 import crolclient.client.media.LyricsManager;
+import crolclient.client.media.OnlineMusicSearch;
 import crolclient.client.module.Category;
 import crolclient.client.module.Module;
 import crolclient.client.module.ModuleManager;
@@ -88,8 +89,8 @@ public class ClickGuiScreen extends Screen {
 		MsdfText.drawBold(g, "CrolClient", px + 34f, py + 14f, 12.2f, CrolDraw.withAlpha(ThemeManager.textPrimary(), openAnim));
 		MsdfText.draw(g, "1.21.11", px + 104f, py + 17f, 7.6f, CrolDraw.withAlpha(ThemeManager.textSecondary(), openAnim));
 
-		float sbW = Math.min(180f, pw * 0.32f);
-		float sbX = px + pw - sbW - 92f;
+		float sbW = Math.min(130f, pw * 0.23f);
+		float sbX = px + pw - sbW - 204f;
 		float sbY = py + 10f;
 		CrolDraw.glassPanel(g, sbX, sbY, sbW, 24f, 12f, openAnim);
 		if (searchFocused) {
@@ -97,6 +98,18 @@ public class ClickGuiScreen extends Screen {
 		}
 		String sbTxt = searchQuery.isEmpty() ? "Search..." : searchQuery;
 		MsdfText.draw(g, sbTxt, sbX + 10f, sbY + 7.5f, 8.2f, CrolDraw.withAlpha(searchQuery.isEmpty() ? ThemeManager.textSecondary() : ThemeManager.textPrimary(), openAnim));
+
+		// Music button
+		float muX = px + pw - 196f;
+		boolean muHov = mouseX >= muX && mouseX <= muX + 50f && mouseY >= sbY && mouseY <= sbY + 24f;
+		CrolDraw.button(g, muX, sbY, 50f, 24f, 12f, false, muHov ? 1f : 0f, openAnim);
+		MsdfText.drawBoldCentered(g, "Music", muX + 25f, sbY + 7.5f, 8.0f, CrolDraw.withAlpha(ThemeManager.accentHoverRgb(), openAnim));
+
+		// Skins button
+		float skX = px + pw - 140f;
+		boolean skHov = mouseX >= skX && mouseX <= skX + 50f && mouseY >= sbY && mouseY <= sbY + 24f;
+		CrolDraw.button(g, skX, sbY, 50f, 24f, 12f, false, skHov ? 1f : 0f, openAnim);
+		MsdfText.drawBoldCentered(g, "Skins", skX + 25f, sbY + 7.5f, 8.0f, CrolDraw.withAlpha(ThemeManager.textPrimary(), openAnim));
 
 		// Edit HUD button
 		float ehX = px + pw - 84f;
@@ -268,7 +281,7 @@ public class ClickGuiScreen extends Screen {
 		CrolDraw.glassPanel(g, x, y, w, 122f, 12f, openAnim);
 		String track = LyricsManager.currentTrack().isEmpty() ? LocalAudioPlayer.trackName() : LyricsManager.currentTrack();
 		MsdfText.drawBold(g, track, x + 14f, y + 10f, 10.5f, ThemeManager.textPrimary());
-		MsdfText.draw(g, "Status: " + LyricsManager.status() + "  ·  Local: " + LocalAudioPlayer.trackCount(), x + 14f, y + 24f, 7.6f, ThemeManager.textSecondary());
+		MsdfText.draw(g, "Lyrics: " + LyricsManager.status() + "  ·  Online: " + OnlineMusicSearch.status() + "  ·  Local: " + LocalAudioPlayer.trackCount(), x + 14f, y + 24f, 7.4f, ThemeManager.textSecondary());
 
 		// Interactive Artist & Track inputs + Fetch button
 		float iy = y + 38f;
@@ -310,8 +323,22 @@ public class ClickGuiScreen extends Screen {
 		float pw = panelW();
 		float ph = panelH();
 
-		// Edit HUD button
+		// Music button
 		float sbY = py + 10f;
+		float muX = px + pw - 196f;
+		if (mx >= muX && mx <= muX + 50f && my >= sbY && my <= sbY + 24f) {
+			if (this.minecraft != null) this.minecraft.setScreen(new CrolMusicScreen(this));
+			return true;
+		}
+
+		// Skins button
+		float skX = px + pw - 140f;
+		if (mx >= skX && mx <= skX + 50f && my >= sbY && my <= sbY + 24f) {
+			if (this.minecraft != null) this.minecraft.setScreen(new CrolSkinsScreen(this));
+			return true;
+		}
+
+		// Edit HUD button
 		float ehX = px + pw - 84f;
 		if (mx >= ehX && mx <= ehX + 72f && my >= sbY && my <= sbY + 24f) {
 			if (this.minecraft != null) this.minecraft.setScreen(new HudEditorScreen(this));
@@ -319,8 +346,8 @@ public class ClickGuiScreen extends Screen {
 		}
 
 		// Search box
-		float sbW = Math.min(180f, pw * 0.32f);
-		float sbX = px + pw - sbW - 92f;
+		float sbW = Math.min(165f, pw * 0.28f);
+		float sbX = px + pw - sbW - 204f;
 		searchFocused = (mx >= sbX && mx <= sbX + sbW && my >= sbY && my <= sbY + 24f);
 		if (searchFocused) return true;
 
@@ -369,6 +396,7 @@ public class ClickGuiScreen extends Screen {
 				float fx = cx + 14f + (inputW + 6f) * 2f;
 				if (mx >= fx && mx <= fx + 84f) {
 					LyricsManager.fetchFromLrclib(artistInput, trackInput);
+				OnlineMusicSearch.search((artistInput + " " + trackInput).trim());
 					return true;
 				}
 			}
