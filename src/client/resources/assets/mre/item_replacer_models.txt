@@ -1,0 +1,119 @@
+abominableblade|Abominableblade
+abominablegreatsaber|Abominablegreatsaber
+abominablescythe|Abominablescythe
+aciddemon|Aciddemon
+amethyst_shuriken|Amethyst Shuriken
+ancient_royal_great_sword|Ancient Royal Great Sword
+aquantic_sacred_blade|Aquantic Sacred Blade
+aquantictrident|Aquantictrident
+arcanethyst|Arcanethyst
+ashura_blade|Ashura Blade
+awakened_lichblade|Awakened Lichblade
+bloodedge|Bloodedge
+bloodydeath|Bloodydeath
+bramblethorn|Bramblethorn
+brimstone_claymore|Brimstone Claymore
+cariansword|Cariansword
+chrono_blade|Chrono Blade
+corruptedmythicblade|Corruptedmythicblade
+creationsplitter|Creationsplitter
+crescentrose|Crescentrose
+cyberkatana|Cyberkatana
+cybermantisblade|Cybermantisblade
+cybernetickatana|Cybernetickatana
+cyberneticknife|Cyberneticknife
+cyberneticsawblade|Cyberneticsawblade
+cybersword|Cybersword
+dainsleif|Dainsleif
+dark_blade|Dark Blade
+dark_cleaver|Dark Cleaver
+death_knight_dagger|Death Knight Dagger
+death_knight_sword|Death Knight Sword
+demigodsunholyblade|Demigodsunholyblade
+demigodsunholyhalberd|Demigodsunholyhalberd
+demonicblade|Demonicblade
+demoniccleaver|Demoniccleaver
+demonlordsgreataxe|Demonlordsgreataxe
+demonlordsword|Demonlordsword
+divine_justice|Divine Justice
+divine_reaper|Divine Reaper
+divineaxerhitta|Divineaxerhitta
+divinepunisher|Divinepunisher
+dragonslayingblade|Dragonslayingblade
+edgeoftheastralplane|Edgeoftheastralplane
+emberblade|Emberblade
+enigma|Enigma
+epicsword|Epicsword
+estoc|Estoc
+excalibur|Excalibur
+fallengodspear|Fallengodspear
+fallengodsword|Fallengodsword
+floral_longsword|Floral Longsword
+floral_sabre|Floral Sabre
+forest_guardian_glaive|Forest Guardian Glaive
+frostaxe|Frostaxe
+frostblade|Frostblade
+frostscythe|Frostscythe
+greenscythe|Greenscythe
+hearthflame|Hearthflame
+herosword|Herosword
+holymoonlightsword|Holymoonlightsword
+hornetsneedle|Hornetsneedle
+icewhisper|Icewhisper
+jadehalberd|Jadehalberd
+katana|Katana
+legendarysword|Legendarysword
+longsword|Longsword
+magiscythe|Magiscythe
+masamune|Masamune
+mjolnir|Mjolnir
+moltenblade|Moltenblade
+moltensword|Moltensword
+muramasa|Muramasa
+mysticalspellblade|Mysticalspellblade
+mythicblade|Mythicblade
+partisan|Partisan
+pharaohs_treasure|Pharaohs Treasure
+pheonixgrace|Pheonixgrace
+powerfusehammer|Powerfusehammer
+powerfusesword|Powerfusesword
+requiem_of_hell|Requiem Of Hell
+ribboncleaver|Ribboncleaver
+righteous_relic|Righteous Relic
+riversofblood|Riversofblood
+royalchakram|Royalchakram
+royalrapier|Royalrapier
+sabre|Sabre
+scissorblade|Scissorblade
+sculkcleaver|Sculkcleaver
+sculkscythe|Sculkscythe
+sculksword|Sculksword
+sentinels_will|Sentinels Will
+silverine_blade|Silverine Blade
+soul_collector|Soul Collector
+soul_devourer|Soul Devourer
+soulclaws|Soulclaws
+souledge|Souledge
+soulharvester|Soulharvester
+soulrender|Soulrender
+soulstealer|Soulstealer
+stars_edge|Stars Edge
+steelsword|Steelsword
+stop_sign|Stop Sign
+stormbringer|Stormbringer
+storms_edge|Storms Edge
+sunbreak|Sunbreak
+tengensblade|Tengensblade
+terrablade|Terrablade
+thousanddemondaggers|Thousanddemondaggers
+thunderbrand|Thunderbrand
+thunderbringer|Thunderbringer
+toxic_longsword|Toxic Longsword
+vampiricneedle|Vampiricneedle
+wakizashi|Wakizashi
+watcher_claymore|Watcher Claymore
+watching_warglaive|Watching Warglaive
+waxweaver|Waxweaver
+whisperwind|Whisperwind
+wickpiercer|Wickpiercer
+yoru|Yoru

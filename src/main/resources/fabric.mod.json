@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "crolclient",
+	"version": "${version}",
+	"name": "CrolClient",
+	"description": "CrolClient - a visual client with a glass UI, custom HUD, media widgets and world visuals for Minecraft 1.21.11.",
+	"authors": [
+		"CrolClient"
+	],
+	"license": "MIT",
+	"icon": "assets/crolclient/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"crolclient.client.CrolClientClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "crolclient.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"accessWidener": "crolclient.accesswidener",
+	"depends": {
+		"fabricloader": ">=0.18.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
