@@ -2775,13 +2775,6 @@ public final class WorldRender3D {
     // >>>>>>>> WorldRender3D_common.java <<<<<<<<
 // ===== ОБЩИЕ ХЕЛПЕРЫ: вставить ОДИН раз, нужны всем пакам =====
 // Импорты (в шапку WorldRender3D):
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 // Используется существующий quad(vc, mat, x,y,z,color ×4).
 
 // ===== вставить внутрь класса =====
@@ -3062,16 +3055,6 @@ private static void fxFeather(VertexConsumer vc, Matrix4f m, float bx, float by,
     // >>>>>>>> WorldRender3D_pack1_effects.java <<<<<<<<
 // ===== ПАК 1: KillEffect + TotemEffect (нужен WorldRender3D_common) =====
 // Импорты:
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
-import crolclient.client.modules.render.KillEffect;
-import crolclient.client.modules.render.TotemEffect;
-import crolclient.client.render.world.CrolRenderTypes;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 // Сигнатуры:
 //   renderKillEffect(PoseStack pose, MultiBufferSource.BufferSource buf, Vec3 cam, float partial)
 //   renderTotemEffect(PoseStack pose, MultiBufferSource.BufferSource buf, Vec3 cam, float partial)
@@ -3343,14 +3326,6 @@ private static void fxTotem(VertexConsumer vc, Matrix4f m, int seed, float t, bo
     // >>>>>>>> WorldRender3D_pack2_hit.java <<<<<<<<
 // ===== ПАК 2: HitBubbles (нужен WorldRender3D_common) =====
 // Импорты:
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import crolclient.client.modules.render.HitBubbles;
-import crolclient.client.render.world.CrolRenderTypes;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 // Сигнатура:
 //   renderHitBubbles(PoseStack pose, MultiBufferSource.BufferSource buf, Vec3 cam, float partial)
 
@@ -3484,20 +3459,6 @@ private static void fxHitPop(VertexConsumer vc, Matrix4f m, int seed, float t, f
     // >>>>>>>> WorldRender3D_pack3_move.java <<<<<<<<
 // ===== ПАК 3: Trails + Footprints + JumpCircle + LandingImpact (нужен WorldRender3D_common) =====
 // Импорты:
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
-import crolclient.client.modules.render.Footprints;
-import crolclient.client.modules.render.JumpCircle;
-import crolclient.client.modules.render.LandingImpact;
-import crolclient.client.modules.render.Trails;
-import crolclient.client.render.world.CrolRenderTypes;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 // Сигнатуры:
 //   renderTrails(PoseStack pose, MultiBufferSource.BufferSource buf, Vec3 cam, float partial)
 //   renderFootprints(PoseStack pose, MultiBufferSource.BufferSource buf, Vec3 cam, float partial)
@@ -3818,21 +3779,6 @@ private static void renderLandingImpact(PoseStack pose, MultiBufferSource.Buffer
     // >>>>>>>> WorldRender3D_pack4_cosmetics.java <<<<<<<<
 // ===== ПАК 4: Wings + Cape3D + Orbitals (нужен WorldRender3D_common) =====
 // Импорты:
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
-import crolclient.client.modules.cosmetics.Cape3D;
-import crolclient.client.modules.cosmetics.Orbitals;
-import crolclient.client.modules.cosmetics.Wings;
-import crolclient.client.render.world.CrolRenderTypes;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 // Сигнатуры:
 //   renderWings(PoseStack pose, MultiBufferSource.BufferSource buf, Vec3 cam, float partial)
 //   renderCape3D(PoseStack pose, MultiBufferSource.BufferSource buf, Vec3 cam, float partial)
@@ -4292,15 +4238,6 @@ private static void fxRuneRing(VertexConsumer vc, Matrix4f m, float r, float spi
     // >>>>>>>> WorldRender3D_pack5_world.java <<<<<<<<
 // ===== ПАК 5: Aurora + ShootingStars (нужен WorldRender3D_common) =====
 // Импорты:
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import crolclient.client.modules.world.Aurora;
-import crolclient.client.modules.world.ShootingStars;
-import crolclient.client.render.world.CrolRenderTypes;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 // Сигнатуры:
 //   renderAurora(PoseStack pose, MultiBufferSource.BufferSource buf, Vec3 cam, float partial)
 //   renderShootingStars(PoseStack pose, MultiBufferSource.BufferSource buf, Vec3 cam, float partial)
