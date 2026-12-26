@@ -35,10 +35,13 @@ public class CrolMusicScreen extends Screen {
 	private final long startNs = System.nanoTime();
 	private float openAnim = 0f;
 	private boolean closing = false;
+	private long closeStartNs = 0L;
 	private float playBtnHover = 0f;
 	private String searchInput = "";
 	private boolean searchFocused = false;
 	private boolean showOnline = false;
+	private int libScroll = 0;
+	private int onlineScroll = 0;
 
 	public CrolMusicScreen(Screen parent) {
 		super(Component.literal("CrolMusic"));
@@ -61,6 +64,7 @@ public class CrolMusicScreen extends Screen {
 	private void beginClose() {
 		if (!closing) {
 			closing = true;
+			closeStartNs = System.nanoTime();
 			SoundManager.play(SoundManager.SWITCH_RIGHT);
 		}
 	}
@@ -78,13 +82,17 @@ public class CrolMusicScreen extends Screen {
 	@Override
 	public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
 		AnimUtil.tickFrame();
-		float target = closing ? 0f : 1f;
-		openAnim = AnimUtil.approach(openAnim, target, closing ? 18f : 13f);
-		if (closing && openAnim <= 0.03f) {
-			if (this.minecraft != null) this.minecraft.setScreen(parent);
-			return;
+		if (closing) {
+			float closeFrac = (System.nanoTime() - closeStartNs) / 90_000_000f; // crisp 90ms at any FPS
+			if (closeFrac >= 1f) {
+				if (this.minecraft != null) this.minecraft.setScreen(parent);
+				return;
+			}
+			openAnim = 1f - closeFrac;
+		} else {
+			openAnim = AnimUtil.approach(openAnim, 1f, 22f);
 		}
-		float eased = AnimUtil.easeOutCubic(openAnim);
+		float eased = AnimUtil.easeOutCubic(Math.max(0f, Math.min(1f, openAnim)));
 		float t = (System.nanoTime() - startNs) * 1.0e-9f;
 		boolean isPlaying = LocalAudioPlayer.isPlaying() || LyricsManager.isTimerRunning();
 		int accent = ThemeManager.accentHoverRgb();
@@ -144,43 +152,65 @@ public class CrolMusicScreen extends Screen {
 		SdfRenderer.rect(g, sideX, bodyY, sideW, bodyH, 12f, CrolDraw.withAlpha(0x131615, 0.94f * eased));
 		float tabW = (sideW - 16f) * 0.5f;
 		SdfRenderer.rect(g, sideX + 5f, bodyY + 6f, tabW, 18f, 9f, CrolDraw.withAlpha(!showOnline ? spotifyGreen : 0x202523, eased));
-		MsdfText.drawBoldCentered(g, "Library", sideX + 5f + tabW * 0.5f, bodyY + 11.2f, 7.2f, CrolDraw.withAlpha(!showOnline ? 0x051008 : 0xCFD6D2, eased));
+		MsdfText.drawBoldCentered(g, "Lib (" + LocalAudioPlayer.trackCount() + ")", sideX + 5f + tabW * 0.5f, bodyY + 11.2f, 7.2f, CrolDraw.withAlpha(!showOnline ? 0x051008 : 0xCFD6D2, eased));
 		SdfRenderer.rect(g, sideX + 11f + tabW, bodyY + 6f, tabW, 18f, 9f, CrolDraw.withAlpha(showOnline ? spotifyGreen : 0x202523, eased));
 		MsdfText.drawBoldCentered(g, "Online", sideX + 11f + tabW + tabW * 0.5f, bodyY + 11.2f, 7.2f, CrolDraw.withAlpha(showOnline ? 0x051008 : 0xCFD6D2, eased));
 
 		float listY = bodyY + 30f;
+		float listAvailH = bodyH - 36f - 20f; // leave 20px footer for scroll buttons
 		if (showOnline) {
 			List<TrackResult> res = OnlineMusicSearch.results();
+			int rowStep = 34;
+			int visRows = Math.max(1, (int) (listAvailH / rowStep));
+			int maxScroll = Math.max(0, res.size() - visRows);
+			onlineScroll = Math.max(0, Math.min(maxScroll, onlineScroll));
 			if (res.isEmpty()) {
 				MsdfText.drawCentered(g, OnlineMusicSearch.status(), sideX + sideW * 0.5f, listY + 24f, 7.4f, CrolDraw.withAlpha(0x9BA6A0, eased));
 			} else {
-				for (int i = 0; i < Math.min(6, res.size()); i++) {
+				float rowW = maxScroll > 0 ? sideW - 15f : sideW - 10f;
+				int end = Math.min(res.size(), onlineScroll + visRows);
+				for (int i = onlineScroll; i < end; i++) {
 					TrackResult tr = res.get(i);
-					float ry = listY + i * 36f;
-					boolean hov = mouseX >= sideX + 5f && mouseX <= sideX + sideW - 5f && myIn(mouseY, ry, 32f);
-					SdfRenderer.rect(g, sideX + 5f, ry, sideW - 10f, 32f, 7f, CrolDraw.withAlpha(hov ? 0x222A26 : 0x181C1A, eased));
-					MsdfText.drawBold(g, clip(tr.title(), 20), sideX + 10f, ry + 6.5f, 7.3f, CrolDraw.withAlpha(0xFFFFFF, eased));
-					MsdfText.draw(g, clip(tr.artist(), 22), sideX + 10f, ry + 18f, 6.6f, CrolDraw.withAlpha(0x98A39D, eased));
+					float ry = listY + (i - onlineScroll) * rowStep;
+					boolean hov = mouseX >= sideX + 5f && mouseX <= sideX + 5f + rowW && myIn(mouseY, ry, 30f);
+					SdfRenderer.rect(g, sideX + 5f, ry, rowW, 30f, 7f, CrolDraw.withAlpha(hov ? 0x222A26 : 0x181C1A, eased));
+					MsdfText.drawBold(g, clip(tr.title(), 20), sideX + 10f, ry + 5.5f, 7.2f, CrolDraw.withAlpha(0xFFFFFF, eased));
+					MsdfText.draw(g, clip(tr.artist(), 22), sideX + 10f, ry + 16.5f, 6.4f, CrolDraw.withAlpha(0x98A39D, eased));
+				}
+				if (maxScroll > 0) {
+					drawListScrollbar(g, sideX + sideW - 7f, listY, listAvailH, onlineScroll, maxScroll, visRows, res.size(), spotifyGreen, eased);
+					drawScrollFooter(g, sideX + 5f, bodyY + bodyH - 22f, sideW - 10f, (onlineScroll + 1) + "-" + end + "/" + res.size(), spotifyGreen, eased);
 				}
 			}
 		} else {
 			List<String> names = LocalAudioPlayer.trackNames();
+			int rowStep = 24;
+			int visRows = Math.max(1, (int) (listAvailH / rowStep));
+			int maxScroll = Math.max(0, names.size() - visRows);
+			libScroll = Math.max(0, Math.min(maxScroll, libScroll));
 			if (names.isEmpty()) {
 				MsdfText.drawCentered(g, "No local tracks", sideX + sideW * 0.5f, listY + 22f, 7.6f, CrolDraw.withAlpha(0xB4BEB8, eased));
 				MsdfText.drawCentered(g, "config/crolclient/music", sideX + sideW * 0.5f, listY + 36f, 6.4f, CrolDraw.withAlpha(0x7D8882, eased));
 			} else {
 				int curIdx = LocalAudioPlayer.currentIndex();
-				int maxRows = Math.min(names.size(), Math.max(1, (int) ((bodyH - 36f) / 28f)));
-				for (int i = 0; i < maxRows; i++) {
-					float ry = listY + i * 28f;
+				float rowW = maxScroll > 0 ? sideW - 15f : sideW - 10f;
+				int end = Math.min(names.size(), libScroll + visRows);
+				for (int i = libScroll; i < end; i++) {
+					float ry = listY + (i - libScroll) * rowStep;
 					boolean active = (i == curIdx);
-					boolean hov = mouseX >= sideX + 5f && mouseX <= sideX + sideW - 5f && myIn(mouseY, ry, 25f);
-					SdfRenderer.rect(g, sideX + 5f, ry, sideW - 10f, 25f, 6f, CrolDraw.withAlpha(active ? 0x1B3224 : (hov ? 0x222826 : 0x171B19), eased));
+					boolean hov = mouseX >= sideX + 5f && mouseX <= sideX + 5f + rowW && myIn(mouseY, ry, 21f);
+					SdfRenderer.rect(g, sideX + 5f, ry, rowW, 21f, 5.5f, CrolDraw.withAlpha(active ? 0x1B3224 : (hov ? 0x222826 : 0x171B19), eased));
 					if (active) {
-						SdfRenderer.rect(g, sideX + 5f, ry + 5f, 2.5f, 15f, 1.2f, CrolDraw.withAlpha(spotifyGreen, eased));
+						SdfRenderer.rect(g, sideX + 5f, ry + 4f, 2.5f, 13f, 1.2f, CrolDraw.withAlpha(spotifyGreen, eased));
 					}
-					String label = clip(names.get(i), 21);
-					MsdfText.drawBold(g, label, sideX + 11f, ry + 8.5f, 7.2f, CrolDraw.withAlpha(active ? spotifyGreen : 0xE6ECE9, eased));
+					String label = (i + 1) + ". " + names.get(i);
+					MsdfText.drawBold(g, clip(label, maxScroll > 0 ? 19 : 21), sideX + 10.5f, ry + 6.8f, 6.9f, CrolDraw.withAlpha(active ? spotifyGreen : 0xE6ECE9, eased));
+				}
+				if (maxScroll > 0) {
+					drawListScrollbar(g, sideX + sideW - 7f, listY, listAvailH, libScroll, maxScroll, visRows, names.size(), spotifyGreen, eased);
+					drawScrollFooter(g, sideX + 5f, bodyY + bodyH - 22f, sideW - 10f, (libScroll + 1) + "-" + end + "/" + names.size(), spotifyGreen, eased);
+				} else {
+					MsdfText.drawCentered(g, names.size() + " tracks", sideX + sideW * 0.5f, bodyY + bodyH - 15f, 6.2f, CrolDraw.withAlpha(0x7D8882, eased));
 				}
 			}
 		}
@@ -369,11 +399,30 @@ public class CrolMusicScreen extends Screen {
 		}
 
 		float listY = bodyY + 30f;
+		float listAvailH = bodyH - 36f - 20f;
+		float sfY = bodyY + bodyH - 22f;
+		if (myIn(my, sfY, 17f) && mx >= sideX + 5f && mx <= sideX + sideW - 5f) {
+			if (mx < sideX + 35f) {
+				if (showOnline) onlineScroll = Math.max(0, onlineScroll - 3);
+				else libScroll = Math.max(0, libScroll - 3);
+				return true;
+			}
+			if (mx > sideX + sideW - 35f) {
+				if (showOnline) onlineScroll += 3;
+				else libScroll += 3;
+				return true;
+			}
+		}
 		if (showOnline) {
 			List<TrackResult> res = OnlineMusicSearch.results();
-			for (int i = 0; i < Math.min(6, res.size()); i++) {
-				float ry = listY + i * 36f;
-				if (mx >= sideX + 5f && mx <= sideX + sideW - 5f && myIn(my, ry, 32f)) {
+			int rowStep = 34;
+			int visRows = Math.max(1, (int) (listAvailH / rowStep));
+			int maxScroll = Math.max(0, res.size() - visRows);
+			onlineScroll = Math.max(0, Math.min(maxScroll, onlineScroll));
+			int end = Math.min(res.size(), onlineScroll + visRows);
+			for (int i = onlineScroll; i < end; i++) {
+				float ry = listY + (i - onlineScroll) * rowStep;
+				if (mx >= sideX + 5f && mx <= sideX + sideW - 5f && myIn(my, ry, 30f)) {
 					TrackResult tr = res.get(i);
 					OnlineMusicSearch.selectAndDownload(tr);
 					CoverArtManager.request(tr.artist(), tr.title());
@@ -384,10 +433,14 @@ public class CrolMusicScreen extends Screen {
 			}
 		} else {
 			List<String> names = LocalAudioPlayer.trackNames();
-			int maxRows = Math.min(names.size(), Math.max(1, (int) ((bodyH - 36f) / 28f)));
-			for (int i = 0; i < maxRows; i++) {
-				float ry = listY + i * 28f;
-				if (mx >= sideX + 5f && mx <= sideX + sideW - 5f && myIn(my, ry, 25f)) {
+			int rowStep = 24;
+			int visRows = Math.max(1, (int) (listAvailH / rowStep));
+			int maxScroll = Math.max(0, names.size() - visRows);
+			libScroll = Math.max(0, Math.min(maxScroll, libScroll));
+			int end = Math.min(names.size(), libScroll + visRows);
+			for (int i = libScroll; i < end; i++) {
+				float ry = listY + (i - libScroll) * rowStep;
+				if (mx >= sideX + 5f && mx <= sideX + sideW - 5f && myIn(my, ry, 21f)) {
 					LocalAudioPlayer.playIndex(i);
 					SoundManager.play(SoundManager.SWITCH_RIGHT);
 					return true;
@@ -432,11 +485,13 @@ public class CrolMusicScreen extends Screen {
 		}
 		if (mx >= midX - 54f && mx <= midX - 24f && myIn(my, playY + 5f, 18f)) {
 			LocalAudioPlayer.prev();
+			ensureCurrentVisible();
 			SoundManager.play(SoundManager.SWITCH_RIGHT);
 			return true;
 		}
 		if (mx >= midX + 24f && mx <= midX + 54f && myIn(my, playY + 5f, 18f)) {
 			LocalAudioPlayer.next();
+			ensureCurrentVisible();
 			SoundManager.play(SoundManager.SWITCH_RIGHT);
 			return true;
 		}
@@ -501,5 +556,42 @@ public class CrolMusicScreen extends Screen {
 	public boolean shouldCloseOnEsc() {
 		beginClose();
 		return false;
+	}
+
+	private static void drawListScrollbar(GuiGraphics g, float x, float y, float h, int scroll, int maxScroll, int visRows, int total, int accent, float eased) {
+		SdfRenderer.rect(g, x, y, 2.5f, h, 1.25f, CrolDraw.withAlpha(0xFFFFFF, 0.12f * eased));
+		float thumbH = Math.max(16f, h * (visRows / (float) Math.max(1, total)));
+		float frac = maxScroll <= 0 ? 0f : (scroll / (float) maxScroll);
+		float thumbY = y + (h - thumbH) * frac;
+		SdfRenderer.rect(g, x, thumbY, 2.5f, thumbH, 1.25f, CrolDraw.withAlpha(accent, 0.85f * eased));
+	}
+
+	private static void drawScrollFooter(GuiGraphics g, float x, float y, float w, String label, int accent, float eased) {
+		SdfRenderer.rect(g, x, y, 26f, 16f, 5f, CrolDraw.withAlpha(0x202623, eased));
+		MsdfText.drawBoldCentered(g, "UP", x + 13f, y + 4.8f, 5.8f, CrolDraw.withAlpha(accent, eased));
+		MsdfText.drawCentered(g, label, x + w * 0.5f, y + 4.8f, 6.0f, CrolDraw.withAlpha(0x9BA6A0, eased));
+		SdfRenderer.rect(g, x + w - 26f, y, 26f, 16f, 5f, CrolDraw.withAlpha(0x202623, eased));
+		MsdfText.drawBoldCentered(g, "DN", x + w - 13f, y + 4.8f, 5.8f, CrolDraw.withAlpha(accent, eased));
+	}
+
+	@Override
+	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+		int delta = scrollY > 0 ? -1 : 1;
+		if (showOnline) {
+			onlineScroll = Math.max(0, onlineScroll + delta);
+		} else {
+			libScroll = Math.max(0, libScroll + delta);
+		}
+		return true;
+	}
+
+	private void ensureCurrentVisible() {
+		int idx = LocalAudioPlayer.currentIndex();
+		if (idx < 0) return;
+		float panelH = Math.min(368f, this.height - 18f);
+		float bodyH = panelH - 38f - 58f - 8f;
+		int visRows = Math.max(1, (int) ((bodyH - 56f) / 24f));
+		if (idx < libScroll) libScroll = idx;
+		else if (idx >= libScroll + visRows) libScroll = idx - visRows + 1;
 	}
 }
