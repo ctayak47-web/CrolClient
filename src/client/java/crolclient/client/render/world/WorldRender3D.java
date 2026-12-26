@@ -1,20 +1,12 @@
 package crolclient.client.render.world;
 
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import crolclient.client.modules.cosmetics.Aura;
-import crolclient.client.modules.cosmetics.BackSword;
 import crolclient.client.modules.cosmetics.Wings;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.gui.Font;
-import crolclient.client.theme.ThemeManager;
-import crolclient.client.media.LyricsManager;
 import crolclient.client.modules.media.SkyLyricsModule;
-import net.minecraft.world.entity.animal.Animal;
-import net.minecraft.world.entity.monster.Enemy;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.LivingEntity;
 import crolclient.client.modules.world.Fireflies;
 import crolclient.client.modules.world.ShootingStars;
 import crolclient.client.modules.world.Aurora;
@@ -26,7 +18,6 @@ import crolclient.client.modules.render.Footprints;
 import crolclient.client.modules.cosmetics.Orbitals;
 import crolclient.client.modules.cosmetics.Halo;
 import crolclient.client.modules.cosmetics.Cape3D;
-import crolclient.client.modules.render.Breadcrumbs;
 import crolclient.client.modules.render.ChinaHat;
 import crolclient.client.modules.render.HitBubbles;
 import crolclient.client.modules.render.JumpCircle;
@@ -37,29 +28,18 @@ import crolclient.client.modules.world.BlockOutline;
 import crolclient.client.modules.world.Snowfall;
 import crolclient.client.render.CrolDraw;
 import crolclient.client.waypoints.WaypointManager;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.util.Mth;
-import net.minecraft.world.item.BowItem;
-import net.minecraft.world.item.EnderpearlItem;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.SnowballItem;
-import net.minecraft.world.item.SplashPotionItem;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4f;
 import crolclient.client.modules.cosmetics.BackBlades;
 import crolclient.client.modules.cosmetics.Companion;
@@ -70,10 +50,32 @@ import org.joml.Quaternionf;
 import crolclient.client.modules.render.KillEffect;
 import crolclient.client.modules.render.TotemEffect;
 import crolclient.client.render.world.CrolRenderTypes;
+import crolclient.client.modules.cosmetics.Crown3D;
+import crolclient.client.modules.render.Afterimage;
+import crolclient.client.modules.render.SwordTrail;
+import crolclient.client.modules.world.AmbientParticles;
 import org.joml.Vector3f;
 
 public final class WorldRender3D {
 	private WorldRender3D() {
+	}
+
+	private static final Logger LOG = LoggerFactory.getLogger("crolclient/render3d");
+	private static MultiBufferSource.BufferSource ownBuffers;
+	private static boolean errorLogged;
+
+	/**
+	 * Отдельный BufferSource с фиксированными буферами под FACES и GLOW. В общем BufferSource
+	 * getBuffer(GLOW) закрывает ещё открытый FACES, и запись по старой ссылке кидает "Not building!".
+	 */
+	private static MultiBufferSource.BufferSource buffers() {
+		if (ownBuffers == null) {
+			LinkedHashMap<RenderType, ByteBufferBuilder> fixed = new LinkedHashMap<>();
+			fixed.put(CrolRenderTypes.FACES, new ByteBufferBuilder(1 << 18));
+			fixed.put(CrolRenderTypes.GLOW, new ByteBufferBuilder(1 << 18));
+			ownBuffers = MultiBufferSource.immediateWithBuffers(fixed, new ByteBufferBuilder(1536));
+		}
+		return ownBuffers;
 	}
 
 	public static void renderWorld(WorldRenderContext context) {
@@ -85,7 +87,6 @@ public final class WorldRender3D {
 		ChinaHat hat = ChinaHat.instance();
 		Wings wings = Wings.instance();
 		Aura aura = Aura.instance();
-		BackSword sword = BackSword.instance();
 		JumpCircle jc = JumpCircle.instance();
 		Trails tr = Trails.instance();
 		TargetESP esp = TargetESP.instance();
@@ -93,7 +94,6 @@ public final class WorldRender3D {
 		Snowfall snow = Snowfall.instance();
 		Predictions pred = Predictions.instance();
 		HitBubbles hb = HitBubbles.instance();
-		Breadcrumbs bc = Breadcrumbs.instance();
 		Halo halo = Halo.instance();
 		Cape3D cape = Cape3D.instance();
 		Orbitals orbs = Orbitals.instance();
@@ -112,19 +112,21 @@ public final class WorldRender3D {
 		ShootingStars stars = ShootingStars.instance();
 		KillEffect killFx = KillEffect.instance();
 		TotemEffect totemFx = TotemEffect.instance();
+		SwordTrail swordTrail = SwordTrail.instance();
+		Crown3D crown3D = Crown3D.instance();
+		AmbientParticles ambPart = AmbientParticles.instance();
+		Afterimage afterImg = Afterimage.instance();
 		List<WaypointManager.Waypoint> allWps = WaypointManager.all();
 
 		boolean any = (hat != null && hat.enabled)
 			|| (wings != null && wings.enabled)
 			|| (aura != null && aura.enabled)
-			|| (sword != null && sword.enabled)
 			|| (jc != null && jc.enabled)
 			|| (tr != null && tr.enabled)
 			|| (esp != null && esp.enabled)
 			|| (bo != null && bo.enabled)
 			|| (pred != null && pred.enabled)
 			|| (hb != null && hb.enabled)
-			|| (bc != null && bc.enabled)
 			|| (snow != null && snow.enabled)
 			|| (halo != null && halo.enabled)
 			|| (cape != null && cape.enabled)
@@ -144,28 +146,30 @@ public final class WorldRender3D {
 			|| (stars != null && stars.enabled)
 			|| (killFx != null && killFx.enabled)
 			|| (totemFx != null && totemFx.enabled)
+			|| (swordTrail != null && swordTrail.enabled)
+			|| (crown3D != null && crown3D.enabled)
+			|| (ambPart != null && ambPart.enabled)
+			|| (afterImg != null && afterImg.enabled)
 			|| !allWps.isEmpty();
 		if (!any) return;
 
 		Camera cam = context.gameRenderer().getMainCamera();
 		Vec3 camPos = cam.position();
 		float partial = mc.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-		MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
+		MultiBufferSource.BufferSource buffers = buffers();
 
 		try {
-			if (bo != null && bo.enabled) renderBlockOutline(pose, buffers, bo, mc, camPos);
-			if (snow != null && snow.enabled) renderSnowfall(pose, buffers, snow, cam, camPos);
+			if (bo != null && bo.enabled) WorldRender3D_polish.renderBlockOutline(pose, buffers, bo, mc, camPos);
+			if (snow != null && snow.enabled) WorldRender3D_polish.renderSnowfall(pose, buffers, snow, mc, cam, camPos);
 			if (jc != null && jc.enabled) renderJumpCircles(pose, buffers, camPos, partial);
 			if (tr != null && tr.enabled) renderTrails(pose, buffers, camPos, partial);
-			if (bc != null && bc.enabled) renderBreadcrumbs(pose, buffers, bc, camPos);
 			if (hb != null && hb.enabled) renderHitBubbles(pose, buffers, camPos, partial);
-			if (pred != null && pred.enabled) renderPredictions(pose, buffers, pred, mc, camPos, partial);
+			if (pred != null && pred.enabled) WorldRender3D_polish.renderPredictions(pose, buffers, pred, mc, cam, camPos, partial);
 			if (esp != null && esp.enabled) renderTargetEsp(pose, buffers, esp, cam, camPos, partial);
-			if (hat != null && hat.enabled) renderHats(pose, buffers, hat, mc, camPos, partial);
+			if (hat != null && hat.enabled) WorldRender3D_polish.renderHats(pose, buffers, hat, mc, cam, camPos, partial);
 			if (wings != null && wings.enabled) renderWings(pose, buffers, camPos, partial);
 			if (aura != null && aura.enabled) renderAura(pose, buffers, aura, mc, cam, camPos, partial);
-			if (sword != null && sword.enabled) renderBackSword(pose, buffers, sword, mc, camPos, partial);
-			if (halo != null && halo.enabled) renderHalo(pose, buffers, halo, mc, camPos, partial);
+			if (halo != null && halo.enabled) WorldRender3D_polish.renderHalo(pose, buffers, halo, mc, cam, camPos, partial);
 			if (cape != null && cape.enabled) renderCape3D(pose, buffers, camPos, partial);
 			if (orbs != null && orbs.enabled) renderOrbitals(pose, buffers, camPos, partial);
 			if (blades != null && blades.enabled) renderBackBlades(pose, buffers, cam, partial);
@@ -173,21 +177,30 @@ public final class WorldRender3D {
 			if (pet != null && pet.enabled) renderCompanion(pose, buffers, cam, partial);
 			if (shield != null && shield.enabled) renderShieldAura(pose, buffers, cam, partial);
 			if (fp != null && fp.enabled) renderFootprints(pose, buffers, camPos, partial);
-			if (ff != null && ff.enabled) renderFireflies(pose, buffers, ff, cam, camPos);
-			if (hbv != null && hbv.enabled) renderHitboxes(pose, buffers, hbv, mc, camPos, partial);
-			if (pw != null && pw.enabled) renderProjectileWarnings(pose, buffers, pw, mc, cam, camPos, partial);
+			if (ff != null && ff.enabled) WorldRender3D_polish.renderFireflies(pose, buffers, ff, cam, camPos);
+			if (hbv != null && hbv.enabled) WorldRender3D_polish.renderHitboxes(pose, buffers, hbv, mc, camPos, partial);
+			if (pw != null && pw.enabled) WorldRender3D_polish.renderProjectileWarnings(pose, buffers, pw, mc, cam, camPos, partial);
 			if (aurora != null && aurora.enabled) renderAurora(pose, buffers, camPos, partial);
 			if (stars != null && stars.enabled) renderShootingStars(pose, buffers, camPos, partial);
 			if (li != null && li.enabled) renderLandingImpact(pose, buffers, camPos, partial);
 			if (killFx != null && killFx.enabled) renderKillEffect(pose, buffers, camPos, partial);
 			if (totemFx != null && totemFx.enabled) renderTotemEffect(pose, buffers, camPos, partial);
-			if (spdLines != null && spdLines.enabled) renderSpeedLines(pose, buffers, spdLines, mc, cam);
-			if (sl != null && sl.enabled && !"HUD".equals(sl.mode.get())) renderSkyLyrics3D(pose, buffers, sl, mc, cam, camPos);
-			if (!allWps.isEmpty()) renderWaypointMarkers(pose, buffers, allWps, cam, camPos);
+			if (swordTrail != null && swordTrail.enabled) WorldRender3D_global_fx.renderSwordTrail(pose, buffers, cam, camPos, partial);
+			if (crown3D != null && crown3D.enabled) WorldRender3D_global_fx.renderCrown3D(pose, buffers, cam, camPos, partial);
+			if (ambPart != null && ambPart.enabled) WorldRender3D_global_fx.renderAmbientParticles(pose, buffers, cam, camPos, partial);
+			if (afterImg != null && afterImg.enabled) WorldRender3D_global_fx.renderAfterimage(pose, buffers, cam, camPos, partial);
+			if (spdLines != null && spdLines.enabled) WorldRender3D_polish.renderSpeedLines(pose, buffers, spdLines, mc, cam);
+			if (sl != null && sl.enabled && !"HUD".equals(sl.mode.get())) WorldRender3D_polish.renderSkyLyrics(pose, buffers, sl, mc, cam, camPos);
+			if (!allWps.isEmpty()) WorldRender3D_polish.renderWaypoints(pose, buffers, allWps, cam, camPos);
 
-			buffers.endBatch(CrolRenderTypes.FACES);
-			buffers.endBatch(CrolRenderTypes.GLOW);
-		} catch (Throwable ignored) {
+		} catch (Throwable t) {
+			if (!errorLogged) {
+				errorLogged = true;
+				LOG.error("3D render failed", t);
+			}
+		} finally {
+			// всегда досылаем накопленное, иначе буфер останется открытым до следующего кадра
+			buffers.endBatch();
 		}
 	}
 
@@ -202,7 +215,7 @@ public final class WorldRender3D {
 		vc.addVertex(mat, x3, y3, z3).setColor(c3);
 	}
 
-	private static void drawShadedBox(VertexConsumer vc, Matrix4f m,
+	static void drawShadedBox(VertexConsumer vc, Matrix4f m,
 			float x0, float y0, float z0, float x1, float y1, float z1,
 			int topCol, int fbCol, int sideCol) {
 		// Top (+Y) & Bottom (-Y)
@@ -232,130 +245,6 @@ public final class WorldRender3D {
 		}
 	}
 
-	private static void renderHats(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			ChinaHat hat, Minecraft mc, Vec3 camPos, float partial) {
-		if (mc.player.isInvisible()) return;
-		if (!hat.firstPerson.isEnabled() && mc.options.getCameraType().isFirstPerson()) return;
-
-		double px = mc.player.xo + (mc.player.getX() - mc.player.xo) * partial - camPos.x;
-		double py = mc.player.yo + (mc.player.getY() - mc.player.yo) * partial + mc.player.getBbHeight() + 0.04 - camPos.y;
-		double pz = mc.player.zo + (mc.player.getZ() - mc.player.zo) * partial - camPos.z;
-		float r = hat.radius.getFloat();
-		float h = hat.height.getFloat();
-		float alpha = hat.opacity.getFloat();
-		int rgb = hat.color.getRgb();
-		float phase = (float) (System.currentTimeMillis() * 0.0012 * hat.rotateSpeed.get());
-		String style = hat.style.get();
-
-		pose.pushPose();
-		pose.translate(px, py, pz);
-		Matrix4f mat = pose.last().pose();
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-
-		if ("Santa".equals(style)) {
-			// Exact 5-box voxel geometry ported from user's santahat.zip (santahat/model.cfg)
-			pose.mulPose(Axis.YP.rotationDegrees(180f - mc.player.getYRot()));
-			// Attach to head top, converting BlockBench/OptiFine CEM pixels (1/16m, Y-down inverted)
-			float s = 1f / 16f * Math.max(0.85f, r / 0.56f);
-			pose.translate(0f, -0.02f, 0f);
-			VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-
-			int furTop = CrolDraw.withAlpha(0xFFFFFF, Math.min(1f, alpha + 0.14f));
-			int furMid = CrolDraw.withAlpha(0xEAEFF5, Math.min(1f, alpha + 0.10f));
-			int furSide = CrolDraw.withAlpha(0xCFD8E3, Math.min(1f, alpha + 0.06f));
-			int redTop = CrolDraw.withAlpha(0xF03242, alpha);
-			int redMid = CrolDraw.withAlpha(0xCE2030, alpha);
-			int redDark = CrolDraw.withAlpha(0x9E1522, alpha);
-
-			// Box 1: Fluffy white fur brim [-5, -3, -5, 10, 3, 10]
-			drawShadedBox(faces, pose.last().pose(), -5f * s, 0f, -5f * s, 5f * s, 3f * s, 5f * s, furTop, furMid, furSide);
-
-			// Box 2: Lower tilted red cone (rotate [355, 0, 350] => [-5, 0, -10])
-			pose.pushPose();
-			pose.mulPose(Axis.XP.rotationDegrees(5f));
-			pose.mulPose(Axis.ZP.rotationDegrees(10f));
-			drawShadedBox(faces, pose.last().pose(), -4.05f * s, 1.77f * s, -4.67f * s, 4.95f * s, 5.77f * s, 4.33f * s, redTop, redMid, redDark);
-			pose.popPose();
-
-			// Box 3: Upper tilted red cone (e2_Box3, rotate [340, 0, 345] => [-20, 0, -15])
-			pose.pushPose();
-			pose.mulPose(Axis.XP.rotationDegrees(20f));
-			pose.mulPose(Axis.ZP.rotationDegrees(15f));
-			drawShadedBox(faces, pose.last().pose(), -3.16f * s, 4.78f * s, -3.69f * s, 2.84f * s, 7.78f * s, 2.31f * s, redTop, redMid, redDark);
-			pose.popPose();
-
-			// Box 4: Hanging red tail (e3_Box5, rotate [15, 0, 0])
-			pose.pushPose();
-			pose.mulPose(Axis.XP.rotationDegrees(-15f));
-			drawShadedBox(faces, pose.last().pose(), -5.5f * s, 0.45f * s, 3.99f * s, -3.5f * s, 5.45f * s, 5.99f * s, redTop, redMid, redDark);
-			pose.popPose();
-
-			// Box 5: Fluffy white pom-pom (e4_Box6, rotate [0, 350, 0]) + gentle glow halo
-			float pomBob = (float) Math.sin(System.currentTimeMillis() * 0.004) * 0.012f;
-			pose.pushPose();
-			pose.mulPose(Axis.YP.rotationDegrees(-10f));
-			pose.translate(0f, pomBob, 0f);
-			drawShadedBox(faces, pose.last().pose(), -4.85f * s, -1.5f * s, 3.88f * s, -1.85f * s, 1.5f * s, 6.88f * s, furTop, furMid, furSide);
-			// Soft pom-pom aura
-			pose.translate(-3.35f * s, 0f, 5.38f * s);
-			drawOctahedron(glow, pose.last().pose(), 2.6f * s, CrolDraw.withAlpha(0xFFFFFF, 0.24f * alpha), CrolDraw.withAlpha(0xFFE0E4, 0.16f * alpha), CrolDraw.withAlpha(0xFFFFFF, 0f));
-			pose.popPose();
-		} else if ("Halo".equals(style)) {
-			float y = 0.22f + 0.03f * (float) Math.sin(phase * 2.5f);
-			int bright = CrolDraw.withAlpha(CrolDraw.lerpColor(0xFF000000 | rgb, 0xFFFFFFFF, 0.45f), alpha);
-			int clear = CrolDraw.withAlpha(rgb, 0.0f);
-			ringAnnulus(glow, mat, y, r * 0.55f, r * 0.78f, 36, phase, clear, bright);
-			ringAnnulus(glow, mat, y, r * 0.78f, r * 0.96f, 36, phase, bright, clear);
-		} else if ("Crown".equals(style)) {
-			int pts = 8;
-			float cr = r * 0.62f;
-			int baseC = CrolDraw.withAlpha(rgb, alpha);
-			int tipC = CrolDraw.withAlpha(0xFFE066, alpha);
-			VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-			for (int i = 0; i < pts; i++) {
-				double a0 = (Math.PI * 2.0 * i) / pts + phase * 0.6;
-				double a1 = (Math.PI * 2.0 * (i + 1)) / pts + phase * 0.6;
-				double am = (a0 + a1) * 0.5;
-				quad(faces, mat,
-					(float) Math.cos(a0) * cr, 0.05f, (float) Math.sin(a0) * cr, baseC,
-					(float) Math.cos(a1) * cr, 0.05f, (float) Math.sin(a1) * cr, baseC,
-					(float) Math.cos(am) * cr, 0.05f + h, (float) Math.sin(am) * cr, tipC,
-					(float) Math.cos(am) * cr, 0.05f + h, (float) Math.sin(am) * cr, tipC);
-			}
-		} else if ("Horns".equals(style)) {
-			pose.mulPose(Axis.YP.rotationDegrees(-mc.player.getYRot()));
-			Matrix4f hm = pose.last().pose();
-			VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-			int cBase = CrolDraw.withAlpha(rgb, alpha);
-			int cTip = CrolDraw.withAlpha(0xFFFFFF, alpha);
-			for (float side : new float[]{-1f, 1f}) {
-				quad(faces, hm,
-					side * 0.22f, -0.02f, 0.05f, cBase,
-					side * 0.28f, -0.02f, -0.05f, cBase,
-					side * 0.42f, 0.26f, -0.08f, cTip,
-					side * 0.42f, 0.26f, -0.08f, cTip);
-			}
-		} else {
-			int segs = 48;
-			VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-			int apexCol = CrolDraw.withAlpha(CrolDraw.lerpColor(0xFF000000 | rgb, 0xFFFFFFFF, 0.42f), alpha * 0.85f);
-			for (int i = 0; i < segs; i++) {
-				float t0 = (float) i / segs;
-				float t1 = (float) (i + 1) / segs;
-				double a0 = t0 * Math.PI * 2.0 + phase;
-				double a1 = t1 * Math.PI * 2.0 + phase;
-				int rim0 = CrolDraw.withAlpha(rgb, alpha * 0.68f);
-				quad(faces, mat,
-					(float) Math.cos(a0) * r, 0f, (float) Math.sin(a0) * r, rim0,
-					(float) Math.cos(a1) * r, 0f, (float) Math.sin(a1) * r, rim0,
-					0f, h, 0f, apexCol,
-					0f, h, 0f, apexCol);
-			}
-			int rimGlowInner = CrolDraw.withAlpha(CrolDraw.lerpColor(0xFF000000 | rgb, 0xFFFFFFFF, 0.35f), alpha * 0.9f);
-			ringAnnulus(glow, mat, 0.002f, Math.max(0.05f, r - 0.055f), r + 0.03f, segs, phase, rimGlowInner, CrolDraw.withAlpha(rgb, 0f));
-		}
-		pose.popPose();
-	}
 
 	private static void drawGlowOrb(VertexConsumer glow, PoseStack pose, Camera cam,
 			float x, float y, float z, float radius, int rgb, float alpha) {
@@ -621,122 +510,7 @@ public final class WorldRender3D {
 		pose.popPose();
 	}
 
-	private static void renderBackSword(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			BackSword sword, Minecraft mc, Vec3 camPos, float partial) {
-		if (mc.player.isInvisible()) return;
-		if (!sword.firstPerson.isEnabled() && mc.options.getCameraType().isFirstPerson()) return;
 
-		double px = mc.player.xo + (mc.player.getX() - mc.player.xo) * partial - camPos.x;
-		double py = mc.player.yo + (mc.player.getY() - mc.player.yo) * partial + 1.1 - camPos.y;
-		double pz = mc.player.zo + (mc.player.getZ() - mc.player.zo) * partial - camPos.z;
-		float sc = sword.scale.getFloat();
-		int col = CrolDraw.withAlpha(sword.color.getRgb(), 0.92f);
-		int edge = CrolDraw.withAlpha(0xFFFFFF, 0.85f);
-		int hilt = 0xFF2B2D2C;
-
-		pose.pushPose();
-		pose.translate(px, py, pz);
-		pose.mulPose(Axis.YP.rotationDegrees(-mc.player.yBodyRot));
-		pose.translate(0, 0, -0.24);
-		pose.mulPose(Axis.ZP.rotationDegrees(sword.angle.getFloat()));
-		Matrix4f m = pose.last().pose();
-		VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-		// Stylized 3D blade + guard + hilt
-		quad(faces, m, -0.045f * sc, -0.55f * sc, 0f, col, 0.045f * sc, -0.55f * sc, 0f, col, 0.025f * sc, 0.55f * sc, 0f, edge, -0.025f * sc, 0.55f * sc, 0f, edge);
-		quad(faces, m, -0.16f * sc, -0.55f * sc, 0f, hilt, 0.16f * sc, -0.55f * sc, 0f, hilt, 0.16f * sc, -0.49f * sc, 0f, hilt, -0.16f * sc, -0.49f * sc, 0f, hilt);
-		quad(faces, m, -0.03f * sc, -0.82f * sc, 0f, hilt, 0.03f * sc, -0.82f * sc, 0f, hilt, 0.03f * sc, -0.55f * sc, 0f, hilt, -0.03f * sc, -0.55f * sc, 0f, hilt);
-		pose.popPose();
-	}
-
-	private static void renderWaypointMarkers(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			List<WaypointManager.Waypoint> wps, Camera cam, Vec3 camPos) {
-		String dim = WaypointManager.currentDimension();
-		int gpsIdx = WaypointManager.gpsIndex();
-		double yawRad = Math.toRadians(cam.yRot());
-		float rx = (float) Math.cos(yawRad);
-		float rz = (float) Math.sin(yawRad);
-		double t = System.currentTimeMillis() * 0.003;
-		Matrix4f m = pose.last().pose();
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-		VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-
-		for (int i = 0; i < wps.size(); i++) {
-			WaypointManager.Waypoint wp = wps.get(i);
-			if (wp == null || (wp.dimension != null && !wp.dimension.equals(dim))) continue;
-			boolean isGps = (i == gpsIdx);
-			double dx = wp.x - camPos.x;
-			double dy = wp.y + 1.35 + Math.sin(t + i) * 0.14 - camPos.y;
-			double dz = wp.z - camPos.z;
-			double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-			float s = (float) Math.max(0.24, Math.min(1.6, dist * 0.022));
-			int rgb = wp.color != 0 ? (wp.color & 0xFFFFFF) : (isGps ? 0x19E06B : 0x5CE0A0);
-			int outerCol = CrolDraw.withAlpha(rgb, isGps ? 0.55f : 0.35f);
-			int coreCol = CrolDraw.withAlpha(CrolDraw.lerpColor(0xFF000000 | rgb, 0xFFFFFFFF, isGps ? 0.45f : 0.25f), 0.92f);
-
-			float cx = (float) dx, cy = (float) dy, cz = (float) dz;
-			float ux = rx * s, uz = rz * s;
-			// Soft halo diamond (NO vertical beam!)
-			quad(glow, m,
-				cx, cy + s * 1.6f, cz, outerCol,
-				cx + ux * 1.6f, cy, cz + uz * 1.6f, outerCol,
-				cx, cy - s * 1.6f, cz, outerCol,
-				cx - ux * 1.6f, cy, cz - uz * 1.6f, outerCol);
-			// Crisp inner marker diamond
-			quad(faces, m,
-				cx, cy + s * 0.85f, cz, coreCol,
-				cx + ux * 0.85f, cy, cz + uz * 0.85f, coreCol,
-				cx, cy - s * 0.85f, cz, coreCol,
-				cx - ux * 0.85f, cy, cz - uz * 0.85f, coreCol);
-		}
-	}
-
-	private static void renderBreadcrumbs(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			Breadcrumbs bc, Vec3 camPos) {
-		List<Vec3> pts = Breadcrumbs.points();
-		int total = pts.size();
-		if (total == 0) return;
-		Matrix4f mat = pose.last().pose();
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-		int rgb = bc.color.getRgb();
-		for (int i = 0; i < total; i++) {
-			float t = (float) (i + 1) / total;
-			Vec3 p = pts.get(i);
-			float x = (float) (p.x - camPos.x), y = (float) (p.y - camPos.y), z = (float) (p.z - camPos.z);
-			float s = 0.08f + 0.08f * t;
-			int c = CrolDraw.withAlpha(rgb, t * 0.72f);
-			quad(glow, mat, x - s, y, z - s, c, x + s, y, z - s, c, x + s, y, z + s, c, x - s, y, z + s, c);
-		}
-	}
-
-	private static void renderPredictions(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			Predictions pred, Minecraft mc, Vec3 camPos, float partial) {
-		Item held = mc.player.getMainHandItem().getItem();
-		boolean isPearl = held instanceof EnderpearlItem;
-		boolean isSnow = held instanceof SnowballItem;
-		boolean isPotion = held instanceof SplashPotionItem;
-		boolean isBow = held instanceof BowItem;
-		if (!isPearl && !isSnow && !isPotion && !isBow) return;
-
-		double speed = isBow ? 3.0 : (isPotion ? 0.5 : 1.5);
-		double gravity = isBow ? 0.05 : (isPotion ? 0.05 : 0.03);
-		Vec3 look = mc.player.getViewVector(partial).scale(speed);
-		Vec3 cur = mc.player.getEyePosition(partial).add(0, -0.1, 0);
-		Matrix4f mat = pose.last().pose();
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-		float w = pred.width.getFloat();
-		int col = CrolDraw.withAlpha(pred.color.getRgb(), 0.80f);
-
-		for (int i = 0; i < 45; i++) {
-			Vec3 next = cur.add(look);
-			look = new Vec3(look.x * 0.99, look.y * 0.99 - gravity, look.z * 0.99);
-			quad(glow, mat,
-				(float) (cur.x - camPos.x), (float) (cur.y - camPos.y - w), (float) (cur.z - camPos.z), col,
-				(float) (next.x - camPos.x), (float) (next.y - camPos.y - w), (float) (next.z - camPos.z), col,
-				(float) (next.x - camPos.x), (float) (next.y - camPos.y + w), (float) (next.z - camPos.z), col,
-				(float) (cur.x - camPos.x), (float) (cur.y - camPos.y + w), (float) (cur.z - camPos.z), col);
-			cur = next;
-		}
-	}
 
 // ===== TargetESP: состояние кадра (только render thread, без аллокаций) =====
     private static final float TE_TAU = (float) (Math.PI * 2.0);
@@ -1408,148 +1182,8 @@ public final class WorldRender3D {
         return ((n * (n * n * 15731 + 789221) + 1376312589) & 0x7FFFFFFF) / 2147483647f;
     }
 
-	private static void renderBlockOutline(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			BlockOutline bo, Minecraft mc, Vec3 camPos) {
-		HitResult hit = mc.hitResult;
-		if (!(hit instanceof BlockHitResult bhr) || hit.getType() != HitResult.Type.BLOCK) return;
-		BlockPos bp = bhr.getBlockPos();
-		BlockState state = mc.level.getBlockState(bp);
-		if (state.isAir()) return;
-		VoxelShape shape = state.getShape(mc.level, bp);
-		if (shape.isEmpty()) return;
-		AABB box = shape.bounds().move(bp).inflate(0.004);
-		float x0 = (float) (box.minX - camPos.x), y0 = (float) (box.minY - camPos.y), z0 = (float) (box.minZ - camPos.z);
-		float x1 = (float) (box.maxX - camPos.x), y1 = (float) (box.maxY - camPos.y), z1 = (float) (box.maxZ - camPos.z);
-		int rgb = bo.color.getRgb();
-		float pulse = bo.pulse.isEnabled() ? (0.78f + 0.22f * (float) Math.sin(System.currentTimeMillis() * 0.005)) : 1.0f;
-		int fill = CrolDraw.withAlpha(rgb, bo.fillAlpha.getFloat() * pulse);
-		int edge = CrolDraw.withAlpha(CrolDraw.lerpColor(0xFF000000 | rgb, 0xFFFFFFFF, 0.35f), Math.min(1f, bo.fillAlpha.getFloat() * 2.4f + 0.28f) * pulse);
-		float e = 0.012f;
-		Matrix4f mat = pose.last().pose();
-		VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-		quad(faces, mat, x0, y0, z0, fill, x1, y0, z0, fill, x1, y0, z1, fill, x0, y0, z1, fill);
-		quad(faces, mat, x0, y1, z0, fill, x0, y1, z1, fill, x1, y1, z1, fill, x1, y1, z0, fill);
-		quad(faces, mat, x0, y0, z0, fill, x0, y1, z0, fill, x1, y1, z0, fill, x1, y0, z0, fill);
-		quad(faces, mat, x0, y0, z1, fill, x1, y0, z1, fill, x1, y1, z1, fill, x0, y1, z1, fill);
-		quad(faces, mat, x0, y0, z0, fill, x0, y0, z1, fill, x0, y1, z1, fill, x0, y1, z0, fill);
-		quad(faces, mat, x1, y0, z0, fill, x1, y1, z0, fill, x1, y1, z1, fill, x1, y0, z1, fill);
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-		for (float y : new float[]{y0, y1}) {
-			quad(glow, mat, x0, y, z0, edge, x1, y, z0, edge, x1, y, z0 + e, edge, x0, y, z0 + e, edge);
-			quad(glow, mat, x0, y, z1 - e, edge, x1, y, z1 - e, edge, x1, y, z1, edge, x0, y, z1, edge);
-			quad(glow, mat, x0, y, z0, edge, x0 + e, y, z0, edge, x0 + e, y, z1, edge, x0, y, z1, edge);
-			quad(glow, mat, x1 - e, y, z0, edge, x1, y, z0, edge, x1, y, z1, edge, x1 - e, y, z1, edge);
-		}
-	}
 
-	private static void renderSnowfall(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			Snowfall snow, Camera cam, Vec3 camPos) {
-		int count = Math.max(20, Math.min(240, (int) Math.round(snow.density.get())));
-		float speed = snow.speed.getFloat();
-		float sz = snow.size.getFloat();
-		float wind = snow.wind.getFloat();
-		int rgb = snow.color.getRgb();
-		double t = System.currentTimeMillis() * 0.001;
 
-		double yawRad = Math.toRadians(cam.yRot());
-		float rx = (float) Math.cos(yawRad);
-		float rz = (float) Math.sin(yawRad);
-
-		double spanXZ = 18.0;
-		double spanY = 14.0;
-		Matrix4f mat = pose.last().pose();
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-
-		for (int i = 0; i < count; i++) {
-			double seed = i * 12.9898;
-			double h1 = frac(Math.sin(seed + 1.23) * 43758.5453);
-			double h2 = frac(Math.sin(seed + 4.56) * 43758.5453);
-			double h3 = frac(Math.sin(seed + 7.89) * 43758.5453);
-
-			double worldX = camPos.x + (h1 - 0.5) * spanXZ + Math.sin(t * (0.8 + h3) + i) * wind * 2.2;
-			double worldZ = camPos.z + (h2 - 0.5) * spanXZ + Math.cos(t * (0.7 + h1) + i) * wind * 1.6;
-			double fallOffset = ((t * speed * (0.85 + h3 * 0.55) + h2 * spanY) % spanY);
-			double worldY = camPos.y + spanY * 0.5 - fallOffset;
-
-			// Wrap cleanly around player camera box
-			double dx = wrap(worldX - camPos.x, spanXZ);
-			double dy = worldY - camPos.y;
-			double dz = wrap(worldZ - camPos.z, spanXZ);
-
-			float fadeY = (float) Math.max(0.0, Math.min(1.0, (spanY * 0.5 - Math.abs(dy)) / 2.2));
-			int col = CrolDraw.withAlpha(rgb, (0.48f + (float) h3 * 0.38f) * fadeY);
-			float s = sz * (0.75f + (float) h1 * 0.65f);
-
-			float cx = (float) dx, cy = (float) dy, cz = (float) dz;
-			float alpha = (0.55f + (float) h3 * 0.40f) * fadeY;
-			int coreCol = CrolDraw.withAlpha(0xFFFFFF, alpha);
-			int tipCol = CrolDraw.withAlpha(rgb, alpha * 0.22f);
-			int haloCol = CrolDraw.withAlpha(rgb, alpha * 0.14f);
-			float rot = (float) (t * (0.65 + h2 * 1.1) + i * 1.37);
-
-			// Rotating 6-pointed crystalline snowflake (3 tapered arms + side crystal barbs + soft glow core)
-			float armLen = s * 1.55f;
-			float armW = s * 0.20f;
-			float barbLen = s * 0.56f;
-			float barbPos = s * 0.88f;
-			for (int a = 0; a < 3; a++) {
-				double ang = rot + a * (Math.PI / 3.0);
-				float ca = (float) Math.cos(ang), sa = (float) Math.sin(ang);
-				// Right/up basis vectors in camera-facing billboard plane
-				float ax = rx * ca, ay = sa, az = rz * ca;
-				float px = -rx * sa, py = ca, pz = -rz * sa;
-
-				// Main crystal arm (tapered diamond strip through center)
-				quad(glow, mat,
-					cx - ax * armLen, cy - ay * armLen, cz - az * armLen, tipCol,
-					cx + px * armW, cy + py * armW, cz + pz * armW, coreCol,
-					cx + ax * armLen, cy + ay * armLen, cz + az * armLen, tipCol,
-					cx - px * armW, cy - py * armW, cz - pz * armW, coreCol);
-
-				// Side crystalline barbs on both ends of each arm (for larger flakes)
-				if (s >= 0.035f) {
-					float bw = armW * 0.72f;
-					for (float dir : new float[]{-1f, 1f}) {
-						float bx = cx + ax * (barbPos * dir);
-						float by = cy + ay * (barbPos * dir);
-						float bz = cz + az * (barbPos * dir);
-						// Diagonal chevron barb
-						float tip1x = bx + (ax * 0.55f + px * 0.85f) * barbLen * dir;
-						float tip1y = by + (ay * 0.55f + py * 0.85f) * barbLen * dir;
-						float tip1z = bz + (az * 0.55f + pz * 0.85f) * barbLen * dir;
-						float tip2x = bx + (ax * 0.55f - px * 0.85f) * barbLen * dir;
-						float tip2y = by + (ay * 0.55f - py * 0.85f) * barbLen * dir;
-						float tip2z = bz + (az * 0.55f - pz * 0.85f) * barbLen * dir;
-						quad(glow, mat,
-							bx - px * bw, by - py * bw, bz - pz * bw, coreCol,
-							bx + px * bw, by + py * bw, bz + pz * bw, coreCol,
-							tip1x, tip1y, tip1z, tipCol,
-							tip1x, tip1y, tip1z, tipCol);
-						quad(glow, mat,
-							bx + px * bw, by + py * bw, bz + pz * bw, coreCol,
-							bx - px * bw, by - py * bw, bz - pz * bw, coreCol,
-							tip2x, tip2y, tip2z, tipCol,
-							tip2x, tip2y, tip2z, tipCol);
-					}
-				}
-			}
-			// Soft center star halo diamond
-			float hs = s * 0.72f;
-			quad(glow, mat,
-				cx - rx * hs, cy, cz - rz * hs, haloCol,
-				cx, cy - hs, cz, haloCol,
-				cx + rx * hs, cy, cz + rz * hs, haloCol,
-				cx, cy + hs, cz, coreCol);
-		}
-	}
-
-	private static double frac(double v) { return v - Math.floor(v); }
-	private static double wrap(double v, double span) {
-		double half = span * 0.5;
-		while (v > half) v -= span;
-		while (v < -half) v += span;
-		return v;
-	}
 
 	// =========================================================================
 	// NEW SCULPTED 3D MODULES (QUADS-ONLY, MOBILEGLUES-SAFE)
@@ -1567,476 +1201,13 @@ public final class WorldRender3D {
 		}
 	}
 
-	private static void drawBoxPrism(VertexConsumer vc, Matrix4f m, float x0, float y0, float z0, float x1, float y1, float z1, int c) {
-		// Bottom & Top
-		quad(vc, m, x0, y0, z0, c, x1, y0, z0, c, x1, y0, z1, c, x0, y0, z1, c);
-		quad(vc, m, x0, y1, z0, c, x0, y1, z1, c, x1, y1, z1, c, x1, y1, z0, c);
-		// 4 sides
-		quad(vc, m, x0, y0, z0, c, x0, y1, z0, c, x1, y1, z0, c, x1, y0, z0, c);
-		quad(vc, m, x1, y0, z1, c, x1, y1, z1, c, x0, y1, z1, c, x0, y0, z1, c);
-		quad(vc, m, x0, y0, z1, c, x0, y1, z1, c, x0, y1, z0, c, x0, y0, z0, c);
-		quad(vc, m, x1, y0, z0, c, x1, y1, z0, c, x1, y1, z1, c, x1, y0, z1, c);
-	}
 
-	private static void renderHalo(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			Halo halo, Minecraft mc, Vec3 camPos, float partial) {
-		Player p = mc.player;
-		if (p == null || p.isInvisible()) return;
-		if (!halo.firstPerson.isEnabled() && mc.options.getCameraType().isFirstPerson()) return;
 
-		double px = Mth.lerp(partial, p.xo, p.getX()) - camPos.x;
-		double py = Mth.lerp(partial, p.yo, p.getY()) + p.getBbHeight() + halo.height.getFloat() - camPos.y;
-		double pz = Mth.lerp(partial, p.zo, p.getZ()) - camPos.z;
-		float bob = (float) Math.sin(System.currentTimeMillis() * 0.0024) * 0.025f;
-		float t = (float) (System.currentTimeMillis() * 0.0012 * halo.speed.get());
-		float r = halo.radius.getFloat();
-		float alpha = halo.opacity.getFloat();
-		int rgb = halo.color.getRgb();
-		int accRgb = halo.accent.getRgb();
 
-		VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
 
-		pose.pushPose();
-		pose.translate(px, py + bob, pz);
-		pose.mulPose(Axis.YP.rotationDegrees(t * 48f));
-		Matrix4f m = pose.last().pose();
 
-		String style = halo.style.get();
-		if (style.equalsIgnoreCase("Crown")) {
-			// Sculpted 8-point royal crown with beveled base band, tapered spikes & glowing tip gems
-			int segs = 24;
-			float bandH = 0.055f;
-			float innerR = r * 0.88f;
-			int cBase = CrolDraw.withAlpha(rgb, alpha * 0.92f);
-			int cShade = CrolDraw.withAlpha(CrolDraw.lerpColor(0xFF000000 | rgb, 0xFF000000, 0.35f) & 0x00FFFFFF, alpha * 0.88f);
-			int cTip = CrolDraw.withAlpha(accRgb, alpha);
-			for (int i = 0; i < segs; i++) {
-				double a0 = Math.PI * 2.0 * i / segs;
-				double a1 = Math.PI * 2.0 * (i + 1) / segs;
-				float x0 = (float) Math.cos(a0), z0 = (float) Math.sin(a0);
-				float x1 = (float) Math.cos(a1), z1 = (float) Math.sin(a1);
-				// Outer wall, inner wall, bottom bevel, top bevel
-				quad(faces, m, x0 * r, 0f, z0 * r, cShade, x1 * r, 0f, z1 * r, cShade, x1 * r, bandH, z1 * r, cBase, x0 * r, bandH, z0 * r, cBase);
-				quad(faces, m, x1 * innerR, 0f, z1 * innerR, cShade, x0 * innerR, 0f, z0 * innerR, cShade, x0 * innerR, bandH, z0 * innerR, cShade, x1 * innerR, bandH, z1 * innerR, cShade);
-				quad(faces, m, x0 * innerR, 0f, z0 * innerR, cShade, x1 * innerR, 0f, z1 * innerR, cShade, x1 * r, 0f, z1 * r, cBase, x0 * r, 0f, z0 * r, cBase);
-				quad(faces, m, x0 * r, bandH, z0 * r, cBase, x1 * r, bandH, z1 * r, cBase, x1 * innerR, bandH, z1 * innerR, cShade, x0 * innerR, bandH, z0 * innerR, cShade);
-			}
-			// 8 tapered spikes + tip gem octahedra
-			for (int i = 0; i < 8; i++) {
-				double mid = Math.PI * 2.0 * i / 8.0;
-				double left = mid - 0.19;
-				double right = mid + 0.19;
-				float spikeH = (i % 2 == 0) ? 0.175f : 0.115f;
-				float tx = (float) Math.cos(mid) * (r * 1.04f);
-				float tz = (float) Math.sin(mid) * (r * 1.04f);
-				float lx = (float) Math.cos(left) * r, lz = (float) Math.sin(left) * r;
-				float rx = (float) Math.cos(right) * r, rz = (float) Math.sin(right) * r;
-				// Outer + inner spike facets
-				quad(faces, m, lx, bandH, lz, cBase, rx, bandH, rz, cBase, tx, bandH + spikeH, tz, cTip, tx, bandH + spikeH, tz, cTip);
-				quad(faces, m, rx * 0.90f, bandH, rz * 0.90f, cShade, lx * 0.90f, bandH, lz * 0.90f, cShade, tx * 0.96f, bandH + spikeH, tz * 0.96f, cBase, tx * 0.96f, bandH + spikeH, tz * 0.96f, cBase);
-				// Tip gem
-				pose.pushPose();
-				pose.translate(tx, bandH + spikeH + 0.028f, tz);
-				drawOctahedron(glow, pose.last().pose(), 0.026f, cTip, CrolDraw.withAlpha(rgb, alpha * 0.7f), CrolDraw.withAlpha(rgb, 0.25f * alpha));
-				pose.popPose();
-			}
-			ringAnnulus(glow, m, 0.01f, r * 0.78f, r * 1.28f, 28, 0f, CrolDraw.withAlpha(rgb, 0f), CrolDraw.withAlpha(rgb, alpha * 0.16f));
-		} else if (style.equalsIgnoreCase("Cyber")) {
-			// Twin counter-rotating segmented tech rings + 4 angular floating brackets
-			for (int i = 0; i < 4; i++) {
-				double start = Math.PI * 0.5 * i;
-				int sub = 6;
-				float arcLen = (float) (Math.PI * 0.32);
-				for (int j = 0; j < sub; j++) {
-					double a0 = start + arcLen * j / sub;
-					double a1 = start + arcLen * (j + 1) / sub;
-					float x0 = (float) Math.cos(a0), z0 = (float) Math.sin(a0);
-					float x1 = (float) Math.cos(a1), z1 = (float) Math.sin(a1);
-					int c = CrolDraw.withAlpha(rgb, alpha * 0.90f);
-					quad(faces, m, x0 * r, -0.016f, z0 * r, c, x1 * r, -0.016f, z1 * r, c, x1 * r, 0.016f, z1 * r, c, x0 * r, 0.016f, z0 * r, c);
-					quad(glow, m, x0 * (r - 0.04f), 0f, z0 * (r - 0.04f), CrolDraw.withAlpha(rgb, 0f),
-						x1 * (r - 0.04f), 0f, z1 * (r - 0.04f), CrolDraw.withAlpha(rgb, 0f),
-						x1 * (r + 0.04f), 0f, z1 * (r + 0.04f), CrolDraw.withAlpha(accRgb, alpha * 0.45f),
-						x0 * (r + 0.04f), 0f, z0 * (r + 0.04f), CrolDraw.withAlpha(accRgb, alpha * 0.45f));
-				}
-				// Node diamond at bracket midpoint
-				double mid = start + arcLen * 0.5;
-				pose.pushPose();
-				pose.translate((float) Math.cos(mid) * r, 0f, (float) Math.sin(mid) * r);
-				drawOctahedron(glow, pose.last().pose(), 0.032f, CrolDraw.withAlpha(accRgb, alpha), CrolDraw.withAlpha(rgb, alpha * 0.8f), CrolDraw.withAlpha(rgb, 0.25f));
-				pose.popPose();
-			}
-			// Inner counter-rotating ring
-			pose.pushPose();
-			pose.mulPose(Axis.YP.rotationDegrees(-t * 96f));
-			pose.mulPose(Axis.XP.rotationDegrees(14f));
-			ringAnnulus(glow, pose.last().pose(), 0.02f, r * 0.64f, r * 0.72f, 24, 0f, CrolDraw.withAlpha(accRgb, alpha * 0.65f), CrolDraw.withAlpha(rgb, 0f));
-			pose.popPose();
-		} else {
-			// Beveled 32-segment 3D Halo torus band + soft glow aura + 6 orbiting star sparks
-			int segs = 32;
-			float innerR = r * 0.84f;
-			float halfH = 0.018f;
-			int cTop = CrolDraw.withAlpha(accRgb, alpha * 0.96f);
-			int cBot = CrolDraw.withAlpha(rgb, alpha * 0.80f);
-			for (int i = 0; i < segs; i++) {
-				double a0 = Math.PI * 2.0 * i / segs;
-				double a1 = Math.PI * 2.0 * (i + 1) / segs;
-				float x0 = (float) Math.cos(a0), z0 = (float) Math.sin(a0);
-				float x1 = (float) Math.cos(a1), z1 = (float) Math.sin(a1);
-				quad(faces, m, x0 * r, -halfH, z0 * r, cBot, x1 * r, -halfH, z1 * r, cBot, x1 * r, halfH, z1 * r, cTop, x0 * r, halfH, z0 * r, cTop);
-				quad(faces, m, x1 * innerR, -halfH, z1 * innerR, cBot, x0 * innerR, -halfH, z0 * innerR, cBot, x0 * innerR, halfH, z0 * innerR, cTop, x1 * innerR, halfH, z1 * innerR, cTop);
-				quad(faces, m, x0 * innerR, halfH, z0 * innerR, cTop, x1 * innerR, halfH, z1 * innerR, cTop, x1 * r, halfH, z1 * r, cBot, x0 * r, halfH, z0 * r, cBot);
-				quad(faces, m, x0 * r, -halfH, z0 * r, cBot, x1 * r, -halfH, z1 * r, cBot, x1 * innerR, -halfH, z1 * innerR, cBot, x0 * innerR, -halfH, z0 * innerR, cBot);
-			}
-			ringAnnulus(glow, m, 0f, r * 0.65f, r * 1.28f, 36, 0f, CrolDraw.withAlpha(rgb, 0f), CrolDraw.withAlpha(rgb, alpha * 0.28f));
-			// Counter-tilted delicate inner shimmer ring
-			pose.pushPose();
-			pose.mulPose(Axis.XP.rotationDegrees(10f));
-			pose.mulPose(Axis.YP.rotationDegrees(-t * 72f));
-			ringAnnulus(glow, pose.last().pose(), 0.01f, r * 0.62f, r * 0.68f, 28, 0f, CrolDraw.withAlpha(0xFFFFFF, alpha * 0.72f), CrolDraw.withAlpha(accRgb, 0f));
-			pose.popPose();
-			for (int i = 0; i < 6; i++) {
-				double a = t * 1.4 + Math.PI * 2.0 * i / 6.0;
-				pose.pushPose();
-				pose.translate((float) Math.cos(a) * r * 1.12f, (float) Math.sin(t * 3.0 + i) * 0.04f, (float) Math.sin(a) * r * 1.12f);
-				drawOctahedron(glow, pose.last().pose(), 0.018f, cTop, cBot, CrolDraw.withAlpha(rgb, 0f));
-				pose.popPose();
-			}
-		}
-		pose.popPose();
-	}
 
-	private static void renderFireflies(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			Fireflies ff, Camera cam, Vec3 camPos) {
-		int count = Math.max(8, Math.min(110, (int) Math.round(ff.count.get())));
-		float radius = ff.radius.getFloat();
-		float spd = ff.speed.getFloat();
-		float sc = ff.scale.getFloat();
-		double t = System.currentTimeMillis() * 0.0005 * spd;
-		int rgb = ff.color.getRgb();
-		String style = ff.style.get();
 
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-		VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-
-		for (int i = 0; i < count; i++) {
-			float seed1 = ((i * 73.13f) % 100f) / 100f;
-			float seed2 = ((i * 37.91f) % 100f) / 100f;
-			float seed3 = ((i * 19.47f) % 100f) / 100f;
-			double rx, ry, rz;
-
-			if (style.equalsIgnoreCase("Embers")) {
-				rx = (seed1 - 0.5) * radius * 2.0 + Math.sin(t * 1.6 + i) * 0.8;
-				ry = ((t * 2.6 + seed2 * 10.0) % 10.0) - 3.5;
-				rz = (seed3 - 0.5) * radius * 2.0 + Math.cos(t * 1.4 + i) * 0.8;
-				float emberR = 0.032f * sc;
-				int cCore = CrolDraw.withAlpha(0xFFF0A6, 0.92f);
-				int cOut = CrolDraw.withAlpha(rgb, 0.45f);
-				pose.pushPose();
-				pose.translate(rx, ry, rz);
-				drawOctahedron(glow, pose.last().pose(), emberR * 1.6f, cOut, cCore, CrolDraw.withAlpha(rgb, 0f));
-				pose.popPose();
-			} else if (style.equalsIgnoreCase("Leaves")) {
-				rx = (seed1 - 0.5) * radius * 2.0 + Math.sin(t * 1.2 + i * 0.8) * 1.6;
-				ry = 6.5 - ((t * 1.15 + seed2 * 12.0) % 12.0);
-				rz = (seed3 - 0.5) * radius * 2.0 + Math.cos(t * 0.9 + i * 1.1) * 1.6;
-				float leafR = 0.075f * sc;
-				pose.pushPose();
-				pose.translate(rx, ry, rz);
-				pose.mulPose(Axis.YP.rotationDegrees((float) (t * 85.0 + i * 47)));
-				pose.mulPose(Axis.XP.rotationDegrees((float) Math.sin(t * 2.5 + i) * 52f));
-				int cLeaf = CrolDraw.withAlpha(rgb, 0.85f);
-				int cDark = CrolDraw.withAlpha(CrolDraw.lerpColor(0xFF000000 | rgb, 0xFF000000, 0.35f) & 0x00FFFFFF, 0.80f);
-				quad(faces, pose.last().pose(), 0f, 0f, -leafR, cLeaf, leafR * 0.55f, 0.01f, 0f, cDark, 0f, 0f, leafR, cLeaf, -leafR * 0.55f, -0.01f, 0f, cDark);
-				pose.popPose();
-			} else {
-				// Volumetric pulsing firefly: outer soft halo + core octahedron
-				rx = (seed1 - 0.5) * radius * 2.0 + Math.sin(t * 1.1 + i * 1.3) * 1.5;
-				ry = (seed2 - 0.5) * 6.5 + Math.sin(t * 1.9 + i * 2.1) * 0.65;
-				rz = (seed3 - 0.5) * radius * 2.0 + Math.cos(t * 0.95 + i * 1.7) * 1.5;
-				float pulse = 0.45f + 0.55f * (float) Math.sin(t * 4.2 + i * 2.3);
-				float rCore = 0.032f * sc;
-				pose.pushPose();
-				pose.translate(rx, ry, rz);
-				drawOctahedron(glow, pose.last().pose(), rCore * 2.4f, CrolDraw.withAlpha(rgb, 0.25f * pulse), CrolDraw.withAlpha(rgb, 0.14f * pulse), CrolDraw.withAlpha(rgb, 0f));
-				drawOctahedron(faces, pose.last().pose(), rCore, CrolDraw.withAlpha(0xFFFFFF, 0.95f * pulse), CrolDraw.withAlpha(rgb, 0.90f * pulse), CrolDraw.withAlpha(rgb, 0.40f * pulse));
-				pose.popPose();
-			}
-		}
-	}
-
-	private static void renderHitboxes(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			HitboxVisualizer hbv, Minecraft mc, Vec3 camPos, float partial) {
-		double maxR2 = hbv.range.get() * hbv.range.get();
-		float ew = hbv.edgeWidth.getFloat();
-		float fillA = hbv.fillAlpha.getFloat();
-		int rgb = hbv.color.getRgb();
-		int edgeCol = CrolDraw.withAlpha(rgb, 0.88f);
-		int fillCol = CrolDraw.withAlpha(rgb, fillA);
-
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-		VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-		Matrix4f m = pose.last().pose();
-
-		for (Entity e : mc.level.entitiesForRendering()) {
-			if (e == mc.player || e.isInvisible()) continue;
-			if (e.distanceToSqr(mc.player) > maxR2) continue;
-
-			boolean match = (e instanceof Player && hbv.players.isEnabled())
-				|| (e instanceof Enemy && hbv.hostile.isEnabled())
-				|| (e instanceof Animal && hbv.passive.isEnabled())
-				|| (e instanceof ItemEntity && hbv.items.isEnabled());
-			if (!match) continue;
-
-			AABB bb = e.getBoundingBox();
-			float x0 = (float) (bb.minX - camPos.x);
-			float y0 = (float) (bb.minY - camPos.y);
-			float z0 = (float) (bb.minZ - camPos.z);
-			float x1 = (float) (bb.maxX - camPos.x);
-			float y1 = (float) (bb.maxY - camPos.y);
-			float z1 = (float) (bb.maxZ - camPos.z);
-
-			if (fillA > 0.01f) {
-				drawBoxPrism(faces, m, x0, y0, z0, x1, y1, z1, fillCol);
-			}
-			// 12 thin QUADS edge prisms (zero line primitives!)
-			drawBoxPrism(glow, m, x0, y0, z0, x1, y0 + ew, z0 + ew, edgeCol);
-			drawBoxPrism(glow, m, x0, y0, z1 - ew, x1, y0 + ew, z1, edgeCol);
-			drawBoxPrism(glow, m, x0, y1 - ew, z0, x1, y1, z0 + ew, edgeCol);
-			drawBoxPrism(glow, m, x0, y1 - ew, z1 - ew, x1, y1, z1, edgeCol);
-			drawBoxPrism(glow, m, x0, y0, z0, x0 + ew, y0 + ew, z1, edgeCol);
-			drawBoxPrism(glow, m, x1 - ew, y0, z0, x1, y0 + ew, z1, edgeCol);
-			drawBoxPrism(glow, m, x0, y1 - ew, z0, x0 + ew, y1, z1, edgeCol);
-			drawBoxPrism(glow, m, x1 - ew, y1 - ew, z0, x1, y1, z1, edgeCol);
-			drawBoxPrism(glow, m, x0, y0, z0, x0 + ew, y1, z0 + ew, edgeCol);
-			drawBoxPrism(glow, m, x1 - ew, y0, z0, x1, y1, z0 + ew, edgeCol);
-			drawBoxPrism(glow, m, x0, y0, z1 - ew, x0 + ew, y1, z1, edgeCol);
-			drawBoxPrism(glow, m, x1 - ew, y0, z1 - ew, x1, y1, z1, edgeCol);
-
-			if (hbv.eyeLine.isEnabled() && e instanceof LivingEntity) {
-				Vec3 eye = e.getEyePosition(partial).subtract(camPos);
-				Vec3 look = e.getViewVector(partial);
-				float ex = (float) eye.x, ey = (float) eye.y, ez = (float) eye.z;
-				float lx = (float) (eye.x + look.x * 1.15), ly = (float) (eye.y + look.y * 1.15), lz = (float) (eye.z + look.z * 1.15);
-				int lc = CrolDraw.withAlpha(0xFFFFFF, 0.85f);
-				quad(glow, m, ex, ey - 0.008f, ez, lc, ex, ey + 0.008f, ez, lc, lx, ly + 0.008f, lz, CrolDraw.withAlpha(rgb, 0.25f), lx, ly - 0.008f, lz, CrolDraw.withAlpha(rgb, 0.25f));
-			}
-		}
-	}
-
-	private static void renderProjectileWarnings(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			ProjectileWarning pw, Minecraft mc, Camera cam, Vec3 camPos, float partial) {
-		if (!pw.worldRing.isEnabled()) return;
-		double maxR2 = pw.range.get() * pw.range.get();
-		int rgb = pw.color.getRgb();
-		float pulse = 0.72f + 0.28f * (float) Math.sin(System.currentTimeMillis() * 0.015);
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-
-		for (Entity e : mc.level.entitiesForRendering()) {
-			if (!pw.isThreat(e)) continue;
-			if (e.distanceToSqr(mc.player) > maxR2) continue;
-
-			double px = Mth.lerp(partial, e.xo, e.getX()) - camPos.x;
-			double py = Mth.lerp(partial, e.yo, e.getY()) - camPos.y;
-			double pz = Mth.lerp(partial, e.zo, e.getZ()) - camPos.z;
-			float r = 0.42f * (0.85f + 0.25f * pulse);
-
-			pose.pushPose();
-			pose.translate(px, py + 0.05, pz);
-			ringAnnulus(glow, pose.last().pose(), 0f, r * 0.65f, r, 18, 0f, CrolDraw.withAlpha(rgb, 0f), CrolDraw.withAlpha(rgb, 0.90f * pulse));
-			pose.translate(0, 0.35, 0);
-			drawOctahedron(glow, pose.last().pose(), 0.085f, CrolDraw.withAlpha(0xFFFFFF, 0.95f * pulse), CrolDraw.withAlpha(rgb, 0.90f * pulse), CrolDraw.withAlpha(rgb, 0.3f));
-			pose.popPose();
-		}
-	}
-
-	private static void renderSkyLyrics3D(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			SkyLyricsModule sl, Minecraft mc, Camera cam, Vec3 camPos) {
-		String mode = sl.mode.get();
-		if ("HUD".equals(mode)) return;
-		String line = LyricsManager.currentLine();
-		if (line.isEmpty()) return;
-		String next = LyricsManager.nextLine();
-
-		Font font = mc.font;
-		if (font == null || mc.player == null) return;
-		float opacity = sl.opacity.getFloat();
-		int rgb = sl.color.getRgb();
-		float sizeScale = sl.fontSize.getFloat() / 16.0f;
-		float prog = SkyLyricsModule.lineProgress();
-
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-		VertexConsumer faces = buffers.getBuffer(CrolRenderTypes.FACES);
-
-		double tx, ty, tz;
-		float textScale;
-		boolean flat = "Flat Block".equals(mode);
-		boolean above = "Above Block".equals(mode);
-
-		if (flat || above) {
-			BlockPos targetPos = null;
-			if (mc.hitResult instanceof BlockHitResult bhr && bhr.getType() == HitResult.Type.BLOCK) {
-				targetPos = bhr.getBlockPos();
-			} else {
-				targetPos = mc.player.blockPosition().below();
-			}
-			tx = targetPos.getX() + 0.5 - camPos.x;
-			ty = targetPos.getY() + (flat ? 1.028 : 1.78) - camPos.y;
-			tz = targetPos.getZ() + 0.5 - camPos.z;
-			textScale = (flat ? 0.022f : 0.026f) * sizeScale;
-		} else {
-			// True 3D SKY placement: high above and forward of the player along their horizontal yaw
-			double yawRad = Math.toRadians(mc.player.getYRot());
-			double dist = 16.0;
-			tx = mc.player.getX() - Math.sin(yawRad) * dist - camPos.x;
-			ty = mc.player.getY() + 10.0 + sl.heightPct.getFloat() * 24.0 - camPos.y;
-			tz = mc.player.getZ() + Math.cos(yawRad) * dist - camPos.z;
-			textScale = 0.088f * sizeScale;
-		}
-
-		float lineW = font.width(line);
-
-		pose.pushPose();
-		pose.translate(tx, ty, tz);
-
-		if (flat) {
-			// Lie flat on top surface of the block, oriented toward player
-			pose.mulPose(Axis.YP.rotationDegrees(-mc.player.getYRot()));
-			pose.mulPose(Axis.XP.rotationDegrees(90f));
-			float bw = (lineW * 0.5f + 8f) * textScale;
-			float bh = 9f * textScale;
-			quad(faces, pose.last().pose(),
-				-bw, -bh, -0.004f, CrolDraw.withAlpha(0x050C08, 0.56f * opacity),
-				bw, -bh, -0.004f, CrolDraw.withAlpha(0x050C08, 0.56f * opacity),
-				bw, bh, -0.004f, CrolDraw.withAlpha(0x050C08, 0.56f * opacity),
-				-bw, bh, -0.004f, CrolDraw.withAlpha(0x050C08, 0.56f * opacity));
-		} else if (above) {
-			// Upright floating text above the targeted block facing camera
-			pose.mulPose(cam.rotation());
-			float bw = (lineW * 0.5f + 8f) * textScale;
-			float bh = 9f * textScale;
-			quad(faces, pose.last().pose(),
-				-bw, -bh, -0.006f, CrolDraw.withAlpha(0x07120D, 0.58f * opacity),
-				bw, -bh, -0.006f, CrolDraw.withAlpha(0x07120D, 0.58f * opacity),
-				bw, bh, -0.006f, CrolDraw.withAlpha(0x07120D, 0.58f * opacity),
-				-bw, bh, -0.006f, CrolDraw.withAlpha(0x07120D, 0.58f * opacity));
-			quad(glow, pose.last().pose(),
-				-bw * 1.15f, -bh * 1.3f, -0.008f, CrolDraw.withAlpha(ThemeManager.accentStartRgb(), 0.22f * opacity),
-				bw * 1.15f, -bh * 1.3f, -0.008f, CrolDraw.withAlpha(ThemeManager.accentStartRgb(), 0.22f * opacity),
-				bw * 1.15f, bh * 1.3f, -0.008f, CrolDraw.withAlpha(ThemeManager.accentStartRgb(), 0f),
-				-bw * 1.15f, bh * 1.3f, -0.008f, CrolDraw.withAlpha(ThemeManager.accentStartRgb(), 0f));
-		} else {
-			// SKY: billboard facing camera high up in the sky with wide soft halo
-			pose.mulPose(cam.rotation());
-			float bw = (lineW * 0.5f + 14f) * textScale;
-			float bh = 11f * textScale;
-			quad(glow, pose.last().pose(),
-				-bw, -bh, -0.01f, CrolDraw.withAlpha(ThemeManager.accentHoverRgb(), 0.20f * opacity),
-				bw, -bh, -0.01f, CrolDraw.withAlpha(ThemeManager.accentHoverRgb(), 0.20f * opacity),
-				bw, bh, -0.01f, CrolDraw.withAlpha(ThemeManager.accentHoverRgb(), 0f),
-				-bw, bh, -0.01f, CrolDraw.withAlpha(ThemeManager.accentHoverRgb(), 0f));
-		}
-
-		// Flip Y/X for Minecraft font coordinate space
-		pose.scale(-textScale, -textScale, textScale);
-		Matrix4f textMat = pose.last().pose();
-
-		if (sl.wordFade.isEnabled()) {
-			drawDisappearingWords3D(font, buffers, textMat, line, -4f, rgb, opacity, prog, !flat);
-		} else {
-			int col = CrolDraw.withAlpha(rgb, opacity);
-			font.drawInBatch(line, -lineW * 0.5f, -4f, col, false, textMat, buffers,
-				flat ? Font.DisplayMode.NORMAL : Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT);
-		}
-
-		if (!next.isEmpty() && !above) {
-			float nw = font.width(next);
-			pose.pushPose();
-			pose.scale(0.68f, 0.68f, 0.68f);
-			int nextCol = CrolDraw.withAlpha(rgb, opacity * 0.42f);
-			font.drawInBatch(next, -nw * 0.5f, 12f, nextCol, false, pose.last().pose(), buffers,
-				flat ? Font.DisplayMode.NORMAL : Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT);
-			pose.popPose();
-		}
-
-		pose.popPose();
-		buffers.endBatch();
-	}
-
-	private static void drawDisappearingWords3D(Font font, MultiBufferSource.BufferSource buffers,
-			Matrix4f mat, String line, float y, int rgb, float baseAlpha, float p, boolean seeThrough) {
-		String[] words = line.split("\\s+");
-		if (words.length == 0) return;
-		float spaceW = font.width(" ");
-		float totalW = 0f;
-		float[] widths = new float[words.length];
-		for (int i = 0; i < words.length; i++) {
-			widths[i] = font.width(words[i]);
-			totalW += widths[i] + (i + 1 < words.length ? spaceW : 0f);
-		}
-
-		float x = -totalW * 0.5f;
-		float endFade = p > 0.84f ? Math.max(0f, Math.min(1f, 1f - (p - 0.84f) / 0.16f)) : 1f;
-		Font.DisplayMode dm = seeThrough ? Font.DisplayMode.SEE_THROUGH : Font.DisplayMode.NORMAL;
-
-		for (int i = 0; i < words.length; i++) {
-			float start = (i / (float) words.length) * 0.72f;
-			float local = (p - start) / 0.22f;
-			float wordIn = Math.max(0f, Math.min(1f, local));
-			float wordAlpha = (0.18f + 0.82f * wordIn) * endFade * baseAlpha;
-			float dy = (1f - wordIn) * 3.0f - (1f - endFade) * 4.5f;
-			boolean isCurrent = (local >= 0f && local <= 1.15f);
-			int col = isCurrent
-				? CrolDraw.lerpColor(0xFF000000 | rgb, 0xFF000000 | ThemeManager.accentHoverRgb(), 0.45f)
-				: (0xFF000000 | rgb);
-			font.drawInBatch(words[i], x, y + dy, CrolDraw.withAlpha(col, wordAlpha), false, mat, buffers,
-				dm, 0, LightTexture.FULL_BRIGHT);
-			x += widths[i] + spaceW;
-		}
-	}
-
-	private static void renderSpeedLines(PoseStack pose, MultiBufferSource.BufferSource buffers,
-			SpeedLines sl, Minecraft mc, Camera cam) {
-		if (mc.player == null) return;
-		String trig = sl.trigger.get();
-		boolean active = "Always".equalsIgnoreCase(trig)
-			|| mc.player.isFallFlying()
-			|| ("Sprint+Elytra".equalsIgnoreCase(trig) && mc.player.isSprinting());
-		if (!active) return;
-
-		int count = Math.max(12, Math.min(48, (int) Math.round(sl.density.get())));
-		float len = sl.length.getFloat();
-		float baseAlpha = sl.opacity.getFloat() * (mc.player.isFallFlying() ? 1.0f : 0.72f);
-		int rgb = sl.color.getRgb();
-		double t = System.currentTimeMillis() * 0.008;
-
-		VertexConsumer glow = buffers.getBuffer(CrolRenderTypes.GLOW);
-		pose.pushPose();
-		// Near-camera billboard plane facing player directly
-		pose.mulPose(cam.rotation());
-		pose.translate(0f, 0f, -0.78f);
-		Matrix4f m = pose.last().pose();
-
-		for (int i = 0; i < count; i++) {
-			double ang = Math.PI * 2.0 * i / count + Math.sin(t * 0.35 + i * 1.9) * 0.06;
-			float jitter = (float) ((Math.sin(t * 1.7 + i * 7.13) + 1.0) * 0.5);
-			float rOuter = 0.78f + jitter * 0.14f;
-			float rInner = rOuter - len * (0.65f + jitter * 0.55f);
-			float halfW = 0.006f + jitter * 0.008f;
-
-			float ca = (float) Math.cos(ang), sa = (float) Math.sin(ang);
-			float px = -sa * halfW, py = ca * halfW;
-			float ox = ca * rOuter, oy = sa * rOuter;
-			float ix = ca * rInner, iy = sa * rInner;
-
-			int cOut = CrolDraw.withAlpha(rgb, baseAlpha * (0.45f + 0.55f * jitter));
-			int cIn = CrolDraw.withAlpha(rgb, 0f);
-			quad(glow, m, ox - px, oy - py, 0f, cOut, ox + px, oy + py, 0f, cOut, ix, iy, 0f, cIn, ix, iy, 0f, cIn);
-		}
-		pose.popPose();
-	}
 
     private record CosCtx(PoseStack pose, VertexConsumer vc, boolean glow, Matrix4f base, Quaternionf camRot) {}
 

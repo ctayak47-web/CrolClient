@@ -15,7 +15,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21 (Temurin)
+      - name: Set up JDK 25 (Temurin, targets Java 21)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
@@ -28,6 +28,9 @@ jobs:
       - name: Build with Gradle
         run: ./gradlew clean build --no-daemon
 
+      - name: Obfuscate remapped JAR with ProGuard
+        run: ./gradlew obfuscateJar --no-daemon --no-configuration-cache
+
       - name: Upload CrolClient JAR
         uses: actions/upload-artifact@v4
         with:
@@ -36,4 +39,14 @@ jobs:
             build/libs/crolclient-*.jar
             !build/libs/*-sources.jar
             !build/libs/*-dev.jar
+            !build/libs/*-obf.jar
+          if-no-files-found: error
+
+      - name: Upload CrolClient Obfuscated JAR & Mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: crolclient-1.0.0-obf
+          path: |
+            build/libs/crolclient-*-obf.jar
+            build/proguard/mapping.txt
           if-no-files-found: error

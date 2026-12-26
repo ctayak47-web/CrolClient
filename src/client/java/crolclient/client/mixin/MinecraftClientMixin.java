@@ -46,7 +46,7 @@ public abstract class MinecraftClientMixin {
 		if (hitResult instanceof EntityHitResult ehr && ehr.getEntity() != null) {
 			TargetESP.setTarget(ehr.getEntity());
 			HitBubbles.spawn(ehr.getEntity().position().add(0, ehr.getEntity().getBbHeight() * 0.5, 0));
-			DamageNumbers.spawn("HIT");
+			DamageNumbers.spawnAttack();
 			FakePlayer fp = FakePlayer.instance();
 			if (fp != null && fp.isClone(ehr.getEntity())) {
 				fp.onHitClone();

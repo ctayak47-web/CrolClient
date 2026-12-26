@@ -9,7 +9,7 @@ import crolclient.client.module.setting.ModeSetting;
 import crolclient.client.module.setting.NumberSetting;
 
 public final class Halo extends Module {
-	public final ModeSetting style = add(new ModeSetting("Style", "Crown", "Halo", "Crown", "Cyber"));
+	public final ModeSetting style = add(new ModeSetting("Style", "Classic", "Classic", "Angel", "Crown Ring", "Tech"));
 	public final ColorSetting color = add(new ColorSetting("Color", 0x5CE1A0));
 	public final ColorSetting accent = add(new ColorSetting("Accent", 0xFFFFFF));
 	public final NumberSetting radius = add(new NumberSetting("Radius", 0.34, 0.22, 0.55, 0.01));
@@ -19,7 +19,7 @@ public final class Halo extends Module {
 	public final BooleanSetting firstPerson = add(new BooleanSetting("First Person", false));
 
 	public Halo() {
-		super("Halo", "3D sculpted halo, royal crown & cyber ring above head", Category.COSMETICS, false);
+		super("Halo", "3D halo: classic, angel, crown ring & tech", Category.COSMETICS, false);
 	}
 
 	public static Halo instance() {

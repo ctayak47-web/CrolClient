@@ -22,7 +22,10 @@
 		"ScreenMixin",
 		"TooltipRenderUtilMixin",
 		"AbstractClientPlayerMixin",
-		"SoundLibraryMixin"
+		"SoundLibraryMixin",
+		"LivingEntityRendererMixin",
+		"EquipmentLayerRendererMixin",
+		"ClientPacketListenerMixin"
 	],
 	"injectors": {
 		"defaultRequire": 0

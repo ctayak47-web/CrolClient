@@ -13,6 +13,12 @@ public final class HitboxVisualizer extends Module {
 	public final BooleanSetting hostile = add(new BooleanSetting("Hostile", true));
 	public final BooleanSetting passive = add(new BooleanSetting("Passive", false));
 	public final BooleanSetting items = add(new BooleanSetting("Items", false));
+	public final BooleanSetting projectiles = add(new BooleanSetting("Projectiles", false));
+	public final ColorSetting hostileColor = add(new ColorSetting("Hostile Color", 0xFF6B6B));
+	public final ColorSetting passiveColor = add(new ColorSetting("Passive Color", 0x8FD6FF));
+	public final ColorSetting itemColor = add(new ColorSetting("Item Color", 0xFFD45A));
+	public final ColorSetting projectileColor = add(new ColorSetting("Projectile Color", 0xC79BFF));
+	public final ColorSetting hoverColor = add(new ColorSetting("Hover Color", 0xFFFFFF));
 	public final BooleanSetting eyeLine = add(new BooleanSetting("Eye Line", true));
 	public final NumberSetting edgeWidth = add(new NumberSetting("Edge Width", 0.007, 0.005, 0.035, 0.001));
 	public final NumberSetting fillAlpha = add(new NumberSetting("Fill Alpha", 0.03, 0.0, 0.45, 0.02));

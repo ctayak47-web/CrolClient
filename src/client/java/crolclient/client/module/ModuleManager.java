@@ -34,6 +34,7 @@ public final class ModuleManager {
 		register(new Crosshair());
 		register(new PotionsHud());
 		register(new CoordsHud());
+		register(new GpsOrbit());
 		register(new ArrayListHud());
 		register(new DurabilityAlert());
 
@@ -53,13 +54,14 @@ public final class ModuleManager {
 		register(new Predictions());
 		register(new HitBubbles());
 		register(new DamageNumbers());
-		register(new Breadcrumbs());
 		register(new Footprints());
 		register(new HitboxVisualizer());
 		register(new ProjectileWarning());
 		register(new HitColor());
 		register(new LandingImpact());
 		register(new SpeedLines());
+		register(new SwordTrail());
+		register(new Afterimage());
 
 		// WORLD (6)
 		register(new ColorGrading());
@@ -72,12 +74,12 @@ public final class ModuleManager {
 		register(new Fireflies());
 		register(new Aurora());
 		register(new ShootingStars());
+		register(new AmbientParticles());
 
 		// COSMETICS (5)
 		register(new ChinaHat());
 		register(new Wings());
 		register(new Aura());
-		register(new BackSword());
 		register(new ItemSkins());
 		register(new Halo());
 		register(new Cape3D());
@@ -86,6 +88,8 @@ public final class ModuleManager {
 		register(new DemonHorns());
 		register(new Companion());
 		register(new ShieldAura());
+		register(new CustomArmor());
+		register(new Crown3D());
 
 		// UTILITY (6)
 		register(new CommandBind());
