@@ -88,8 +88,7 @@ tasks.register('obfuscateJar', proguard.gradle.ProGuardTask) {
 	libraryjars "${javaHome}/jmods/java.net.http.jmod", jarfilter: '!**.jar', filter: '!module-info.class'
 
 	// Project compile classpaths as library references
-	libraryjars configurations.compileClasspath
-	libraryjars configurations.clientCompileClasspath
+	libraryjars((configurations.compileClasspath.files + configurations.clientCompileClasspath.files).toSet())
 
 	doFirst {
 		file("${layout.buildDirectory.get()}/proguard").mkdirs()
