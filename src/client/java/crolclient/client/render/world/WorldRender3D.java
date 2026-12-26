@@ -357,40 +357,6 @@ public final class WorldRender3D {
 		pose.popPose();
 	}
 
-	private static float wingsSelfBodyYaw;
-	private static boolean wingsSelfBodyYawInitialized;
-
-	private static void drawWingFan(VertexConsumer vc, Matrix4f mat, float side, float scale,
-			int rootColor, int edgeRgb, float edgeBaseAlpha, Wings.WingPoint[] shape) {
-		for (int i = 0; i < shape.length; i++) {
-			Wings.WingPoint cur = shape[i];
-			Wings.WingPoint next = shape[(i + 1) % shape.length];
-			int c1 = CrolDraw.withAlpha(edgeRgb, edgeBaseAlpha * cur.alphaMul);
-			int c2 = CrolDraw.withAlpha(edgeRgb, edgeBaseAlpha * next.alphaMul);
-			quad(vc, mat,
-				0f, 0f, 0f, rootColor,
-				side * cur.x * scale, cur.y * scale, 0f, c1,
-				side * next.x * scale, next.y * scale, 0f, c2,
-				side * next.x * scale, next.y * scale, 0f, c2);
-		}
-	}
-
-	private static void drawWingRibbon(VertexConsumer vc, Matrix4f mat,
-			float x0, float y0, float z0, int c0,
-			float x1, float y1, float z1, int c1, float halfWidth) {
-		float dx = x1 - x0;
-		float dy = y1 - y0;
-		float len = (float) Math.sqrt(dx * dx + dy * dy);
-		if (len < 1e-4f) return;
-		float nx = (-dy / len) * halfWidth;
-		float ny = (dx / len) * halfWidth;
-		quad(vc, mat,
-			x0 - nx, y0 - ny, z0, c0,
-			x0 + nx, y0 + ny, z0, c0,
-			x1 + nx, y1 + ny, z1, c1,
-			x1 - nx, y1 - ny, z1, c1);
-	}
-
 	private static void drawGlowOrb(VertexConsumer glow, PoseStack pose, Camera cam,
 			float x, float y, float z, float radius, int rgb, float alpha) {
 		if (alpha <= 0.01f || radius <= 0.002f) return;
