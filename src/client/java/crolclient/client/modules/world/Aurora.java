@@ -2,24 +2,34 @@ package crolclient.client.modules.world;
 
 import crolclient.client.module.Category;
 import crolclient.client.module.Module;
-import crolclient.client.module.ModuleManager;
-import crolclient.client.module.setting.BooleanSetting;
 import crolclient.client.module.setting.ColorSetting;
 import crolclient.client.module.setting.NumberSetting;
+import crolclient.client.modules.CrolCfg;
 
-public final class Aurora extends Module {
-	public final ColorSetting colorA = add(new ColorSetting("Color A", 0x35F2A4));
-	public final ColorSetting colorB = add(new ColorSetting("Color B", 0x5E6BFF));
-	public final NumberSetting height = add(new NumberSetting("Height", 46, 22, 90, 2));
-	public final NumberSetting speed = add(new NumberSetting("Speed", 0.9, 0.2, 2.5, 0.1));
-	public final NumberSetting opacity = add(new NumberSetting("Opacity", 0.58, 0.15, 0.95, 0.05));
-	public final BooleanSetting nightOnly = add(new BooleanSetting("Night Only", false));
+public class Aurora extends Module {
+    private static Aurora instance;
 
-	public Aurora() {
-		super("Aurora", "Waving 3D Northern Lights curtains across the sky", Category.WORLD, false);
-	}
+    public static Aurora instance() {
+        if (instance == null) new Aurora();
+        return instance;
+    }
 
-	public static Aurora instance() {
-		return ModuleManager.get(Aurora.class);
-	}
+    private final ColorSetting color, color2;
+    private final NumberSetting height, intensity, speed;
+
+    public Aurora() {
+        super("Aurora", "Северное сияние", Category.WORLD);
+        add(color = new ColorSetting("Color", 0xFF3DFFB0));
+        add(color2 = new ColorSetting("Color2", 0xFF7A5CFF));
+        add(height = new NumberSetting("Height", 28, 14, 60, 1));
+        add(intensity = new NumberSetting("Intensity", 0.7, 0.2, 1.0, 0.05));
+        add(speed = new NumberSetting("Speed", 1.0, 0.2, 3.0, 0.1));
+        instance = this;
+    }
+
+    public float height() { return CrolCfg.num(height); }
+    public float intensity() { return CrolCfg.num(intensity); }
+    public float speed() { return CrolCfg.num(speed); }
+    public int color() { return CrolCfg.color(color); }
+    public int color2() { return CrolCfg.color(color2); }
 }

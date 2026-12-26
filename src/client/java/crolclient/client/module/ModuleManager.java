@@ -82,6 +82,10 @@ public final class ModuleManager {
 		register(new Halo());
 		register(new Cape3D());
 		register(new Orbitals());
+		register(new BackBlades());
+		register(new DemonHorns());
+		register(new Companion());
+		register(new ShieldAura());
 
 		// UTILITY (6)
 		register(new CommandBind());

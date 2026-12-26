@@ -5,40 +5,80 @@ import crolclient.client.module.Module;
 import crolclient.client.module.setting.ColorSetting;
 import crolclient.client.module.setting.ModeSetting;
 import crolclient.client.module.setting.NumberSetting;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import net.minecraft.world.phys.Vec3;
+import crolclient.client.modules.CrolCfg;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class Trails extends Module {
-	public record Point(Vec3 pos, long timeMs) {}
-	private static Trails INSTANCE;
-	private static final Deque<Point> POINTS = new ArrayDeque<>();
+    private static Trails instance;
 
-	public final ModeSetting mode = add(new ModeSetting("Style", "Ribbon", "Ribbon", "Particles"));
-	public final NumberSetting length = add(new NumberSetting("Length", 24.0, 8.0, 60.0, 2.0));
-	public final NumberSetting width = add(new NumberSetting("Width", 0.28, 0.08, 0.80, 0.02));
-	public final ColorSetting color = add(new ColorSetting("Color", 0x3D6E56));
+    public static Trails instance() {
+        if (instance == null) new Trails();
+        return instance;
+    }
 
-	public Trails() {
-		super("Trails", "Smooth quad-strip trail following player movement", Category.RENDER);
-		INSTANCE = this;
-	}
+    public static final class Point {
+        public final double x, y, z;
+        public final long born = System.currentTimeMillis();
 
-	public static Trails instance() { return INSTANCE; }
-	public static Deque<Point> points() { return POINTS; }
+        Point(double x, double y, double z) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+    }
 
-	@Override
-	public void onTick() {
-		if (mc == null || mc.player == null) return;
-		Vec3 p = mc.player.position().add(0, 0.15, 0);
-		if (POINTS.isEmpty() || POINTS.peekLast().pos().distanceToSqr(p) > 0.01) {
-			POINTS.addLast(new Point(p, System.currentTimeMillis()));
-		}
-		int max = length.getInt();
-		while (POINTS.size() > max) POINTS.pollFirst();
-		long cutoff = System.currentTimeMillis() - 1500L;
-		while (!POINTS.isEmpty() && POINTS.peekFirst().timeMs() < cutoff) POINTS.pollFirst();
-	}
+    private static final int MAX_POINTS = 60;
 
-	@Override protected void onDisable() { POINTS.clear(); }
+    private final ModeSetting mode;
+    private final ColorSetting color, color2;
+    private final NumberSetting length, height;
+    private final List<Point> points = new ArrayList<>();
+    private int lastTick = -1;
+
+    public Trails() {
+        super("Trails", "Шлейф за игроком", Category.RENDER);
+        add(mode = new ModeSetting("Mode", "Ribbon", "Ribbon", "SoulStream", "Brackets"));
+        add(color = new ColorSetting("Color", 0xFF55C8FF));
+        add(color2 = new ColorSetting("Color2", 0xFFA45CFF));
+        add(length = new NumberSetting("Length", 1.0, 0.3, 2.5, 0.1));
+        add(height = new NumberSetting("Height", 1.0, 0.2, 1.8, 0.1));
+        instance = this;
+    }
+
+    /** Обновляется не чаще раза в игровой тик, отдельный onTick не нужен. */
+    public List<Point> points() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) {
+            points.clear();
+            return points;
+        }
+        long now = System.currentTimeMillis();
+        if (p.tickCount != lastTick) {
+            if (p.tickCount < lastTick || p.tickCount - lastTick > 5) points.clear();
+            lastTick = p.tickCount;
+            if (!points.isEmpty()) {
+                Point last = points.get(points.size() - 1);
+                double dx = p.getX() - last.x, dy = p.getY() - last.y, dz = p.getZ() - last.z;
+                double d = dx * dx + dy * dy + dz * dz;
+                if (d > 36.0) points.clear();
+                else if (d > 0.0025) points.add(new Point(p.getX(), p.getY(), p.getZ()));
+            } else {
+                points.add(new Point(p.getX(), p.getY(), p.getZ()));
+            }
+            while (points.size() > MAX_POINTS) points.remove(0);
+        }
+        long max = life();
+        while (!points.isEmpty() && now - points.get(0).born > max) points.remove(0);
+        return points;
+    }
+
+    public long life() { return (long) (CrolCfg.num(length) * 1000f); }
+    public String mode() { return CrolCfg.mode(mode); }
+    public float height() { return CrolCfg.num(height); }
+    public int color() { return CrolCfg.color(color); }
+    public int color2() { return CrolCfg.color(color2); }
 }

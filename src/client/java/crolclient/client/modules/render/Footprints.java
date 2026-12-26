@@ -2,93 +2,88 @@ package crolclient.client.modules.render;
 
 import crolclient.client.module.Category;
 import crolclient.client.module.Module;
-import crolclient.client.module.ModuleManager;
 import crolclient.client.module.setting.ColorSetting;
 import crolclient.client.module.setting.ModeSetting;
 import crolclient.client.module.setting.NumberSetting;
+import crolclient.client.modules.CrolCfg;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.Minecraft;
 
-public final class Footprints extends Module {
-	public static final class Step {
-		public final double x, y, z;
-		public final float yaw;
-		public final long timeMs;
-		public final boolean rightFoot;
+public class Footprints extends Module {
+    private static Footprints instance;
 
-		public Step(double x, double y, double z, float yaw, long timeMs, boolean rightFoot) {
-			this.x = x;
-			this.y = y;
-			this.z = z;
-			this.yaw = yaw;
-			this.timeMs = timeMs;
-			this.rightFoot = rightFoot;
-		}
-	}
+    public static Footprints instance() {
+        if (instance == null) new Footprints();
+        return instance;
+    }
 
-	public final ModeSetting style = add(new ModeSetting("Style", "Rings", "Rings", "Pads", "Snowprint"));
-	public final ColorSetting color = add(new ColorSetting("Color", 0x5CE1A0));
-	public final NumberSetting stride = add(new NumberSetting("Stride", 0.65, 0.3, 1.4, 0.05));
-	public final NumberSetting size = add(new NumberSetting("Size", 0.28, 0.14, 0.6, 0.02));
-	public final NumberSetting lifetime = add(new NumberSetting("Lifetime", 2.2, 0.6, 6.0, 0.2, "s"));
-	public final NumberSetting opacity = add(new NumberSetting("Opacity", 0.72, 0.2, 1.0, 0.05));
+    public static final class Step {
+        public final double x, y, z;
+        public final float yaw;
+        public final boolean left;
+        public final long born = System.currentTimeMillis();
 
-	public final List<Step> steps = new ArrayList<>();
-	private double lastX, lastZ;
-	private boolean hasLast;
-	private boolean nextRight;
+        public Step(double x, double y, double z, float yaw, boolean left) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.yaw = yaw;
+            this.left = left;
+        }
+    }
 
-	public Footprints() {
-		super("Footprints", "Step-synced 3D rings & glowing footprints on ground", Category.RENDER, false);
-	}
+    private final ModeSetting mode;
+    private final ColorSetting color, color2;
+    private final NumberSetting life;
+    private final List<Step> steps = new ArrayList<>();
+    private double lastX, lastZ;
+    private int lastTick = -1;
+    private boolean left;
 
-	public static Footprints instance() {
-		return ModuleManager.get(Footprints.class);
-	}
+    public Footprints() {
+        super("Footprints", "Светящиеся следы", Category.RENDER);
+        add(mode = new ModeSetting("Mode", "GlowStep", "GlowStep", "Rune", "Crystal"));
+        add(color = new ColorSetting("Color", 0xFF6DFFC8));
+        add(color2 = new ColorSetting("Color2", 0xFF4B9DFF));
+        add(life = new NumberSetting("Life", 3.0, 1.0, 8.0, 0.5));
+        instance = this;
+    }
 
-	@Override
-	public void onTick() {
-		Minecraft mc = Minecraft.getInstance();
-		if (mc == null || mc.player == null || mc.level == null) return;
-		long now = System.currentTimeMillis();
-		long maxAge = (long) (lifetime.get() * 1000.0);
-		steps.removeIf(s -> now - s.timeMs > maxAge);
+    public List<Step> steps() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) {
+            steps.clear();
+            return steps;
+        }
+        if (p.tickCount != lastTick) {
+            if (p.tickCount < lastTick) steps.clear();
+            lastTick = p.tickCount;
+            double dx = p.getX() - lastX, dz = p.getZ() - lastZ;
+            double d = dx * dx + dz * dz;
+            if (d > 16.0) {
+                lastX = p.getX();
+                lastZ = p.getZ();
+            } else if (p.onGround() && !p.isInWater() && d > 0.42) {
+                float yaw = (float) Math.atan2(-dx, dz);
+                left = !left;
+                double side = left ? 0.13 : -0.13;
+                steps.add(new Step(p.getX() + Math.cos(yaw) * side, p.getY() + 0.012,
+                        p.getZ() + Math.sin(yaw) * side, yaw, left));
+                lastX = p.getX();
+                lastZ = p.getZ();
+                if (steps.size() > 48) steps.remove(0);
+            }
+        }
+        long now = System.currentTimeMillis(), max = life();
+        while (!steps.isEmpty() && now - steps.get(0).born > max) steps.remove(0);
+        return steps;
+    }
 
-		if (!mc.player.onGround()) {
-			hasLast = false;
-			return;
-		}
-		double px = mc.player.getX();
-		double py = mc.player.getY();
-		double pz = mc.player.getZ();
-		if (!hasLast) {
-			lastX = px;
-			lastZ = pz;
-			hasLast = true;
-			return;
-		}
-		double dx = px - lastX;
-		double dz = pz - lastZ;
-		double dist = Math.sqrt(dx * dx + dz * dz);
-		if (dist >= stride.get()) {
-			float yawRad = (float) Math.atan2(dx, dz);
-			double perp = nextRight ? -0.15 : 0.15;
-			double ox = Math.cos(yawRad) * perp;
-			double oz = -Math.sin(yawRad) * perp;
-			steps.add(new Step(px + ox, py + 0.015, pz + oz, yawRad, now, nextRight));
-			if (steps.size() > 64) {
-				steps.remove(0);
-			}
-			nextRight = !nextRight;
-			lastX = px;
-			lastZ = pz;
-		}
-	}
-
-	@Override
-	protected void onDisable() {
-		steps.clear();
-		hasLast = false;
-	}
+    public long life() { return (long) (CrolCfg.num(life) * 1000f); }
+    public String mode() { return CrolCfg.mode(mode); }
+    public int color() { return CrolCfg.color(color); }
+    public int color2() { return CrolCfg.color(color2); }
 }

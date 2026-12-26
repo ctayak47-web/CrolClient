@@ -14,8 +14,8 @@ public final class HitboxVisualizer extends Module {
 	public final BooleanSetting passive = add(new BooleanSetting("Passive", false));
 	public final BooleanSetting items = add(new BooleanSetting("Items", false));
 	public final BooleanSetting eyeLine = add(new BooleanSetting("Eye Line", true));
-	public final NumberSetting edgeWidth = add(new NumberSetting("Edge Width", 0.012, 0.005, 0.035, 0.001));
-	public final NumberSetting fillAlpha = add(new NumberSetting("Fill Alpha", 0.10, 0.0, 0.45, 0.02));
+	public final NumberSetting edgeWidth = add(new NumberSetting("Edge Width", 0.007, 0.005, 0.035, 0.001));
+	public final NumberSetting fillAlpha = add(new NumberSetting("Fill Alpha", 0.03, 0.0, 0.45, 0.02));
 	public final NumberSetting range = add(new NumberSetting("Range", 32, 8, 64, 2));
 
 	public HitboxVisualizer() {

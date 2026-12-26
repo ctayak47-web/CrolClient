@@ -2,76 +2,84 @@ package crolclient.client.modules.render;
 
 import crolclient.client.module.Category;
 import crolclient.client.module.Module;
-import crolclient.client.module.ModuleManager;
-import crolclient.client.module.setting.BooleanSetting;
 import crolclient.client.module.setting.ColorSetting;
 import crolclient.client.module.setting.NumberSetting;
+import crolclient.client.modules.CrolCfg;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.Minecraft;
+import java.util.concurrent.ThreadLocalRandom;
 
-public final class LandingImpact extends Module {
-	public static final class Wave {
-		public final double x, y, z;
-		public final float power;
-		public final long startMs;
+public class LandingImpact extends Module {
+    private static LandingImpact instance;
 
-		public Wave(double x, double y, double z, float power, long startMs) {
-			this.x = x;
-			this.y = y;
-			this.z = z;
-			this.power = power;
-			this.startMs = startMs;
-		}
-	}
+    public static LandingImpact instance() {
+        if (instance == null) new LandingImpact();
+        return instance;
+    }
 
-	public final ColorSetting color = add(new ColorSetting("Color", 0x62F0B0));
-	public final NumberSetting minFall = add(new NumberSetting("Min Fall", 3.5, 1.5, 12.0, 0.5));
-	public final NumberSetting maxRadius = add(new NumberSetting("Radius", 3.2, 1.5, 7.0, 0.25));
-	public final NumberSetting duration = add(new NumberSetting("Duration", 0.9, 0.4, 2.0, 0.1, "s"));
-	public final BooleanSetting shards = add(new BooleanSetting("Shards", true));
+    public static final class Wave {
+        public final double x, y, z;
+        public final float power;
+        public final long born = System.currentTimeMillis(), life;
+        public final int seed = ThreadLocalRandom.current().nextInt();
 
-	public final List<Wave> waves = new ArrayList<>();
-	private boolean wasAirborne;
-	private double maxFall;
+        public Wave(double x, double y, double z, float power) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.power = power;
+            this.life = (long) (700 + 600 * power);
+        }
+    }
 
-	public LandingImpact() {
-		super("LandingImpact", "3D shockwave & radial shards after high falls", Category.RENDER, false);
-	}
+    private final ColorSetting color, color2;
+    private final NumberSetting minFall;
+    private final List<Wave> waves = new ArrayList<>();
+    private int lastTick = -1;
+    private boolean airborne;
+    private double peakY;
 
-	public static LandingImpact instance() {
-		return ModuleManager.get(LandingImpact.class);
-	}
+    public LandingImpact() {
+        super("LandingImpact", "Ударная волна при приземлении", Category.RENDER);
+        add(color = new ColorSetting("Color", 0xFFFFB45E));
+        add(color2 = new ColorSetting("Color2", 0xFFFF5E8A));
+        add(minFall = new NumberSetting("MinFall", 1.5, 0.5, 6.0, 0.5));
+        instance = this;
+    }
 
-	@Override
-	public void onTick() {
-		Minecraft mc = Minecraft.getInstance();
-		if (mc == null || mc.player == null || mc.level == null) return;
-		long now = System.currentTimeMillis();
-		long maxAge = (long) (duration.get() * 1000.0);
-		waves.removeIf(w -> now - w.startMs > maxAge);
+    public List<Wave> waves() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        if (p == null) {
+            waves.clear();
+            return waves;
+        }
+        if (p.tickCount != lastTick) {
+            if (p.tickCount < lastTick || p.tickCount - lastTick > 5) airborne = false;
+            lastTick = p.tickCount;
+            if (p.getAbilities().flying || p.isFallFlying() || p.isInWater()) {
+                airborne = false;
+            } else if (!p.onGround()) {
+                if (!airborne) peakY = p.getY();
+                airborne = true;
+                peakY = Math.max(peakY, p.getY());
+            } else if (airborne) {
+                airborne = false;
+                double fall = peakY - p.getY();
+                if (fall >= CrolCfg.num(minFall)) {
+                    float power = (float) Math.min(1.0, fall / 12.0);
+                    waves.add(new Wave(p.getX(), p.getY() + 0.02, p.getZ(), power));
+                    if (waves.size() > 5) waves.remove(0);
+                }
+            }
+        }
+        long now = System.currentTimeMillis();
+        waves.removeIf(w -> now - w.born > w.life);
+        return waves;
+    }
 
-		boolean ground = mc.player.onGround();
-		if (!ground && !mc.player.isInWater()) {
-			wasAirborne = true;
-			if (mc.player.fallDistance > maxFall) {
-				maxFall = mc.player.fallDistance;
-			}
-		} else if (wasAirborne) {
-			wasAirborne = false;
-			if (ground && maxFall >= minFall.get()) {
-				float power = (float) Math.min(1.6, 0.75 + (maxFall - minFall.get()) * 0.12);
-				waves.add(new Wave(mc.player.getX(), mc.player.getY() + 0.04, mc.player.getZ(), power, now));
-				if (waves.size() > 8) waves.remove(0);
-			}
-			maxFall = 0.0;
-		}
-	}
-
-	@Override
-	protected void onDisable() {
-		waves.clear();
-		wasAirborne = false;
-		maxFall = 0.0;
-	}
+    public int color() { return CrolCfg.color(color); }
+    public int color2() { return CrolCfg.color(color2); }
 }
